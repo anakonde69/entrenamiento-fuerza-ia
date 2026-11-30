@@ -492,11 +492,12 @@ export default function App() {
           src="/splash.mp4"
           autoPlay
           playsInline
-          muted={false}
+          muted
           className="w-full h-full object-cover absolute inset-0"
           style={{ objectFit: "cover" }}
           onEnded={() => setShowSplash(false)}
           onError={() => setShowSplash(false)}
+          onClick={() => setShowSplash(false)}
         />
       </div>
     );
