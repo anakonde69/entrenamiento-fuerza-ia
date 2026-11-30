@@ -125,7 +125,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<string>("freeworkout");
   const [showSplash, setShowSplash] = useState(true);
   useEffect(() => {
-    const t = setTimeout(() => setShowSplash(false), 2500);
+    const t = setTimeout(() => setShowSplash(false), 12000);
     return () => clearTimeout(t);
   }, []);
   const [confirmDialog, setConfirmDialog] = useState<{ message: string; action: () => void } | null>(null);
@@ -486,19 +486,18 @@ export default function App() {
 
   if (authLoading || showSplash) {
     return (
-      <div
-        className="min-h-screen bg-black flex flex-col items-center justify-center"
-        style={{
-          backgroundImage: `url(${bgXopats})`,
-          backgroundSize: "cover",
-          backgroundPosition: "center",
-        }}
-      >
-        <div className="absolute inset-0 bg-black/70" />
-        <div className="relative z-10 flex flex-col items-center gap-6">
-          <img src={customLogo} alt="XOPATS" className="w-64 sm:w-80 max-w-full object-contain drop-shadow-2xl" />
-          <p className="text-sm font-mono tracking-widest text-zinc-400 animate-pulse">CARGANDO...</p>
-        </div>
+      <div className="min-h-screen bg-black flex items-center justify-center overflow-hidden relative">
+        <video
+          key="splash-video"
+          src="/splash.mp4"
+          autoPlay
+          playsInline
+          muted={false}
+          className="w-full h-full object-cover absolute inset-0"
+          style={{ objectFit: "cover" }}
+          onEnded={() => setShowSplash(false)}
+          onError={() => setShowSplash(false)}
+        />
       </div>
     );
   }
