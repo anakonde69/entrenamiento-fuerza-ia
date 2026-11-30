@@ -1415,6 +1415,9 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
   };
 
   const handleRemoveSetFromExercise = (machineId: string, setIndex: number) => {
+    setConfirmDialog({ message: `¿Seguro que quieres eliminar la serie ${setIndex + 1}?`, action: () => doRemoveSetFromExercise(machineId, setIndex) });
+  };
+  const doRemoveSetFromExercise = (machineId: string, setIndex: number) => {
     setActiveExercises(prev => prev.map(ex => {
       if (ex.machineId === machineId) {
         const filtered = ex.sets.filter((_, idx) => idx !== setIndex);
@@ -1496,6 +1499,9 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
   };
 
   const handleRemoveCardioBlock = (machineId: string, blockIndex: number) => {
+    setConfirmDialog({ message: `¿Seguro que quieres eliminar el bloque de cardio ${blockIndex + 1}?`, action: () => doRemoveCardioBlock(machineId, blockIndex) });
+  };
+  const doRemoveCardioBlock = (machineId: string, blockIndex: number) => {
     setActiveExercises(prev => prev.map(ex => {
       if (ex.machineId === machineId) {
         const filtered = (ex.cardio || []).filter((_, idx) => idx !== blockIndex);
@@ -1507,7 +1513,7 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
   };
 
   const handleRemoveExerciseFromSession = (machineId: string) => {
-    setActiveExercises(prev => prev.filter(e => e.machineId !== machineId));
+    setConfirmDialog({ message: "¿Seguro que quieres quitar este ejercicio y todas sus series del entrenamiento?", action: () => setActiveExercises(prev => prev.filter(e => e.machineId !== machineId)) });
   };
 
   const handleMoveActiveExercise = (index: number, direction: "up" | "down") => {
@@ -2046,12 +2052,6 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
   return (
     <div className="space-y-6">
       
-      <ConfirmModal
-        isOpen={confirmDialog !== null}
-        message={confirmDialog?.message || ""}
-        onConfirm={() => confirmDialog?.action()}
-        onCancel={() => setConfirmDialog(null)}
-      />
 
       {/* Top Banner Navigation Header - Only shown when in freeworkout top tab */}
       {activeTopTab === "freeworkout" && (
@@ -3866,7 +3866,7 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
                             </button>
                             <div className="w-px h-4 bg-zinc-800 mx-1" />
                             <button
-                              onClick={() => setNewPlanMachines(prev => prev.filter((_, i) => i !== idx))}
+                              onClick={() => setConfirmDialog({ message: "¿Seguro que quieres quitar esta máquina del plan?", action: () => setNewPlanMachines(prev => prev.filter((_, i) => i !== idx)) })}
                               className="p-1.5 text-zinc-500 hover:text-red-400 hover:bg-red-950/20 rounded-lg transition-colors"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -4145,7 +4145,7 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
                           
                           <button
                             type="button"
-                            onClick={() => setNewMachineGallery(prev => prev.filter((_, i) => i !== idx))}
+                            onClick={() => setConfirmDialog({ message: "¿Seguro que quieres eliminar esta imagen?", action: () => setNewMachineGallery(prev => prev.filter((_, i) => i !== idx)) })}
                             className="absolute top-1 right-1 bg-black/80 hover:bg-red-950 text-zinc-300 hover:text-red-400 p-1 rounded border border-zinc-700 transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-3 h-3" />
@@ -4210,7 +4210,7 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
                           </a>
                           <button
                             type="button"
-                            onClick={() => setNewMachineLinks(prev => prev.filter((_, i) => i !== idx))}
+                            onClick={() => setConfirmDialog({ message: "¿Seguro que quieres eliminar este enlace?", action: () => setNewMachineLinks(prev => prev.filter((_, i) => i !== idx)) })}
                             className="text-zinc-500 hover:text-red-400 p-1 transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-3 h-3" />
@@ -4389,7 +4389,7 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
                           </div>
                           <button
                             type="button"
-                            onClick={() => setEditMachineGallery(prev => prev.filter((_, i) => i !== idx))}
+                            onClick={() => setConfirmDialog({ message: "¿Seguro que quieres eliminar esta imagen?", action: () => setEditMachineGallery(prev => prev.filter((_, i) => i !== idx)) })}
                             className="absolute top-1 right-1 bg-black/80 hover:bg-red-950 text-zinc-300 hover:text-red-400 p-1 rounded border border-zinc-700 transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-3 h-3" />
@@ -4454,7 +4454,7 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
                           </a>
                           <button
                             type="button"
-                            onClick={() => setEditMachineLinks(prev => prev.filter((_, i) => i !== idx))}
+                            onClick={() => setConfirmDialog({ message: "¿Seguro que quieres eliminar este enlace?", action: () => setEditMachineLinks(prev => prev.filter((_, i) => i !== idx)) })}
                             className="text-zinc-500 hover:text-red-400 p-1 transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-3 h-3" />

@@ -11,7 +11,7 @@ export default function ConfirmModal({ isOpen, message, onConfirm, onCancel }: C
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
       <div className="bg-zinc-950 border border-zinc-900 rounded-2xl w-full max-w-sm shadow-2xl shadow-black overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         <div className="p-6">
           <div className="w-12 h-12 bg-red-600/10 rounded-full flex items-center justify-center mb-4 mx-auto border border-red-600/30">

@@ -720,7 +720,7 @@ export default function App() {
             <BodyMetricsTracker 
               metrics={bodyMetrics} 
               onAddMetric={handleAddBodyMetric} 
-              onDeleteMetric={handleDeleteBodyMetric}
+              onDeleteMetric={(id) => setConfirmDialog({ message: "¿Seguro que quieres eliminar este registro de medidas?", action: () => handleDeleteBodyMetric(id) })}
               onEditMetric={handleEditBodyMetric}
             />
           )}
