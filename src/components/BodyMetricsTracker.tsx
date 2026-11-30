@@ -1,4 +1,5 @@
 import { useState, FormEvent, useMemo } from "react";
+import BodyPhotoCapture from "./BodyPhotoCapture";
 import { Scale, Plus, Calendar, Trash2, TrendingDown, BarChart2, Pencil, X, Maximize2 } from "lucide-react";
 import {
   LineChart, Line,
@@ -581,6 +582,9 @@ export default function BodyMetricsTracker({ metrics, onAddMetric, onDeleteMetri
           )}
         </div>
       </div>
+
+      {/* ===== FOTOS DE PROGRESO ===== */}
+      <BodyPhotoCapture />
     </div>
   );
 }
