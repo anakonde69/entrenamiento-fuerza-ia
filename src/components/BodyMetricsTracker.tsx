@@ -1,14 +1,10 @@
 import { useState, FormEvent, useMemo } from "react";
-import { Scale, Plus, Calendar, Trash2, TrendingDown, LineChart as LineChartIcon, Pencil, X } from "lucide-react";
+import { Scale, Plus, Calendar, Trash2, TrendingDown, BarChart2, Pencil, X, Maximize2 } from "lucide-react";
 import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Legend,
+  LineChart, Line,
+  AreaChart, Area,
+  BarChart, Bar,
+  XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, Brush,
 } from "recharts";
 import { BodyMetricLog } from "../types";
 
@@ -30,6 +26,14 @@ export default function BodyMetricsTracker({ metrics, onAddMetric, onDeleteMetri
 
   // Edición
   const [editingMetric, setEditingMetric] = useState<BodyMetricLog | null>(null);
+
+  // Chart modal state
+  const [expandedChart, setExpandedChart] = useState<"weight" | "measures" | null>(null);
+  const [chartType, setChartType] = useState<"line" | "area" | "bar">("line");
+  const [activeMetrics, setActiveMetrics] = useState<string[]>(["pecho","cintura","cadera","brazos","piernas"]);
+  const toggleMetric = (key: string) => {
+    setActiveMetrics(prev => prev.includes(key) ? (prev.length > 1 ? prev.filter(k => k !== key) : prev) : [...prev, key]);
+  };
 
   const startEdit = (m: BodyMetricLog) => {
     setEditingMetric(m);
@@ -328,9 +332,9 @@ export default function BodyMetricsTracker({ metrics, onAddMetric, onDeleteMetri
           <div className="bg-zinc-950 rounded-2xl border border-zinc-900 p-5 shadow-xl space-y-5">
             <div>
               <h3 className="text-base font-black text-white mb-1 uppercase flex items-center gap-2">
-                <LineChartIcon className="w-4 h-4 text-red-500" />Evolución
+                <BarChart2 className="w-4 h-4 text-red-500" />Evolución
               </h3>
-              <p className="text-xs text-zinc-500">Visualiza cómo cambian tu peso y tus perímetros a lo largo del tiempo.</p>
+              <p className="text-xs text-zinc-500">Toca la gráfica para ampliarla y personalizarla.</p>
             </div>
 
             {metrics.length === 0 ? (
@@ -339,44 +343,70 @@ export default function BodyMetricsTracker({ metrics, onAddMetric, onDeleteMetri
               </div>
             ) : (
               <div className="space-y-6">
+                {/* Mini gráfica PESO */}
                 <div>
-                  <h4 className="text-xs font-bold text-red-500 uppercase tracking-widest font-mono mb-2">Evolución de peso (kg)</h4>
-                  <div className="h-60 w-full rounded-xl border border-zinc-900 bg-black/40 p-2">
+                  <div className="flex items-center justify-between mb-2">
+                    <h4 className="text-xs font-bold text-red-500 uppercase tracking-widest font-mono">Peso (kg)</h4>
+                    <button
+                      onClick={() => { setExpandedChart("weight"); setChartType("line"); }}
+                      className="p-1.5 rounded-lg text-zinc-500 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
+                      title="Ampliar gráfica"
+                    >
+                      <Maximize2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div
+                    className="h-44 w-full rounded-xl border border-zinc-900 bg-black/40 p-2 cursor-pointer active:opacity-80 transition-opacity"
+                    onClick={() => { setExpandedChart("weight"); setChartType("line"); }}
+                  >
                     <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={weightChartData} margin={{ top: 10, right: 10, left: -16, bottom: 0 }}>
+                      <LineChart data={weightChartData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
-                        <XAxis dataKey="date" tickLine={false} minTickGap={20} tickFormatter={formatDateLabel} style={{ fontSize: "10px", fill: "#71717a" }} />
-                        <YAxis tickLine={false} unit="kg" style={{ fontSize: "10px", fill: "#71717a" }} />
+                        <XAxis dataKey="date" tickLine={false} minTickGap={24} tickFormatter={formatDateLabel} style={{ fontSize: "9px", fill: "#71717a" }} />
+                        <YAxis tickLine={false} unit="kg" style={{ fontSize: "9px", fill: "#71717a" }} />
                         <Tooltip labelFormatter={(label) => `Fecha: ${label}`} formatter={(value) => [`${value} kg`, "Peso"]}
-                          contentStyle={{ borderRadius: "12px", border: "1px solid #27272a", backgroundColor: "#09090b", color: "#fff" }} />
+                          contentStyle={{ borderRadius: "12px", border: "1px solid #27272a", backgroundColor: "#09090b", color: "#fff", fontSize: "11px" }} />
                         <Line type="monotone" dataKey="peso" name="Peso" stroke="#dc2626" strokeWidth={2.5} dot={{ r: 3, fill: "#dc2626" }} activeDot={{ r: 5 }} />
                       </LineChart>
                     </ResponsiveContainer>
                   </div>
                 </div>
 
+                {/* Mini gráfica MEDIDAS */}
                 <div>
-                  <h4 className="text-xs font-bold text-red-500 uppercase tracking-widest font-mono mb-2">Evolución de medidas corporales (cm)</h4>
+                  <div className="flex items-center justify-between mb-2">
+                    <h4 className="text-xs font-bold text-red-500 uppercase tracking-widest font-mono">Medidas corporales (cm)</h4>
+                    <button
+                      onClick={() => { setExpandedChart("measures"); setChartType("line"); setActiveMetrics(["pecho","cintura","cadera","brazos","piernas"]); }}
+                      className="p-1.5 rounded-lg text-zinc-500 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
+                      title="Ampliar gráfica"
+                    >
+                      <Maximize2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                   {measurementsChartData.length === 0 ? (
-                    <div className="h-56 flex items-center justify-center text-zinc-500 border border-dashed border-zinc-900 rounded-xl">
+                    <div className="h-44 flex items-center justify-center text-zinc-500 border border-dashed border-zinc-900 rounded-xl">
                       <p className="text-sm px-4 text-center">Aún no hay perímetros registrados.</p>
                     </div>
                   ) : (
-                    <div className="h-72 w-full rounded-xl border border-zinc-900 bg-black/40 p-2">
+                    <div
+                      className="h-56 w-full rounded-xl border border-zinc-900 bg-black/40 p-2 cursor-pointer active:opacity-80 transition-opacity"
+                      onClick={() => { setExpandedChart("measures"); setChartType("line"); setActiveMetrics(["pecho","cintura","cadera","brazos","piernas"]); }}
+                    >
                       <ResponsiveContainer width="100%" height="100%">
-                        <LineChart data={measurementsChartData} margin={{ top: 10, right: 10, left: -16, bottom: 0 }}>
+                        <LineChart data={measurementsChartData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
                           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
-                          <XAxis dataKey="date" tickLine={false} minTickGap={20} tickFormatter={formatDateLabel} style={{ fontSize: "10px", fill: "#71717a" }} />
-                          <YAxis tickLine={false} unit="cm" style={{ fontSize: "10px", fill: "#71717a" }} />
+                          <XAxis dataKey="date" tickLine={false} minTickGap={24} tickFormatter={formatDateLabel} style={{ fontSize: "9px", fill: "#71717a" }} />
+                          <YAxis tickLine={false} unit="cm" style={{ fontSize: "9px", fill: "#71717a" }} />
                           <Tooltip labelFormatter={(label) => `Fecha: ${label}`}
                             formatter={(value, name) => value === null || value === undefined ? ["Sin dato", name] : [`${value} cm`, name]}
-                            contentStyle={{ borderRadius: "12px", border: "1px solid #27272a", backgroundColor: "#09090b", color: "#fff" }} />
-                          <Legend verticalAlign="top" height={28} iconType="circle" wrapperStyle={{ fontSize: "11px" }} />
-                          <Line type="monotone" dataKey="pecho" name="Pecho" stroke="#ef4444" strokeWidth={2} dot={{ r: 2.5 }} connectNulls />
-                          <Line type="monotone" dataKey="cintura" name="Cintura" stroke="#dc2626" strokeWidth={2} dot={{ r: 2.5 }} connectNulls />
-                          <Line type="monotone" dataKey="cadera" name="Cadera" stroke="#fb7185" strokeWidth={2} dot={{ r: 2.5 }} connectNulls />
-                          <Line type="monotone" dataKey="brazos" name="Brazos" stroke="#f87171" strokeWidth={2} dot={{ r: 2.5 }} connectNulls />
-                          <Line type="monotone" dataKey="piernas" name="Piernas" stroke="#b91c1c" strokeWidth={2} dot={{ r: 2.5 }} connectNulls />
+                            contentStyle={{ borderRadius: "12px", border: "1px solid #27272a", backgroundColor: "#09090b", color: "#fff", fontSize: "11px" }} />
+                          <Legend verticalAlign="top" height={24} iconType="circle" wrapperStyle={{ fontSize: "10px" }} />
+                          <Line type="monotone" dataKey="pecho" name="Pecho" stroke="#ef4444" strokeWidth={2} dot={{ r: 2 }} connectNulls />
+                          <Line type="monotone" dataKey="cintura" name="Cintura" stroke="#f97316" strokeWidth={2} dot={{ r: 2 }} connectNulls />
+                          <Line type="monotone" dataKey="cadera" name="Cadera" stroke="#fb7185" strokeWidth={2} dot={{ r: 2 }} connectNulls />
+                          <Line type="monotone" dataKey="brazos" name="Brazos" stroke="#a78bfa" strokeWidth={2} dot={{ r: 2 }} connectNulls />
+                          <Line type="monotone" dataKey="piernas" name="Piernas" stroke="#34d399" strokeWidth={2} dot={{ r: 2 }} connectNulls />
                         </LineChart>
                       </ResponsiveContainer>
                     </div>
@@ -385,6 +415,170 @@ export default function BodyMetricsTracker({ metrics, onAddMetric, onDeleteMetri
               </div>
             )}
           </div>
+
+          {/* ===== MODAL GRÁFICA AMPLIADA ===== */}
+          {expandedChart && (
+            <div className="fixed inset-0 z-[250] bg-black/95 backdrop-blur-md flex flex-col p-4 pb-6">
+              {/* Header */}
+              <div className="flex items-center justify-between mb-3 shrink-0">
+                <h3 className="text-sm font-black text-white uppercase tracking-wide">
+                  {expandedChart === "weight" ? "Evolución de Peso (kg)" : "Medidas Corporales (cm)"}
+                </h3>
+                <button
+                  onClick={() => setExpandedChart(null)}
+                  className="p-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Tipo de gráfica */}
+              <div className="flex gap-2 mb-3 shrink-0">
+                {(["line","area","bar"] as const).map(t => (
+                  <button
+                    key={t}
+                    onClick={() => setChartType(t)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wide transition-colors cursor-pointer ${
+                      chartType === t
+                        ? "bg-red-600 text-white"
+                        : "bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800"
+                    }`}
+                  >
+                    {t === "line" ? "Línea" : t === "area" ? "Área" : "Barras"}
+                  </button>
+                ))}
+              </div>
+
+              {/* Filtro por medida (solo para measures) */}
+              {expandedChart === "measures" && (
+                <div className="flex flex-wrap gap-1.5 mb-3 shrink-0">
+                  {([
+                    { key: "pecho", label: "Pecho", color: "#ef4444" },
+                    { key: "cintura", label: "Cintura", color: "#f97316" },
+                    { key: "cadera", label: "Cadera", color: "#fb7185" },
+                    { key: "brazos", label: "Brazos", color: "#a78bfa" },
+                    { key: "piernas", label: "Piernas", color: "#34d399" },
+                  ]).map(({ key, label, color }) => (
+                    <button
+                      key={key}
+                      onClick={() => toggleMetric(key)}
+                      className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer border ${
+                        activeMetrics.includes(key)
+                          ? "text-white border-transparent"
+                          : "text-zinc-500 border-zinc-700 bg-transparent"
+                      }`}
+                      style={activeMetrics.includes(key) ? { backgroundColor: color, borderColor: color } : {}}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {/* Gráfica expandida */}
+              <div className="flex-1 w-full rounded-xl border border-zinc-900 bg-zinc-950/60 p-2 min-h-0">
+                <ResponsiveContainer width="100%" height="100%">
+                  {expandedChart === "weight" ? (
+                    chartType === "bar" ? (
+                      <BarChart data={weightChartData} margin={{ top: 10, right: 10, left: -10, bottom: 20 }}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
+                        <XAxis dataKey="date" tickLine={false} tickFormatter={formatDateLabel} style={{ fontSize: "10px", fill: "#71717a" }} />
+                        <YAxis tickLine={false} unit="kg" style={{ fontSize: "10px", fill: "#71717a" }} />
+                        <Tooltip labelFormatter={(label) => `Fecha: ${label}`} formatter={(value) => [`${value} kg`, "Peso"]}
+                          contentStyle={{ borderRadius: "12px", border: "1px solid #27272a", backgroundColor: "#09090b", color: "#fff" }} />
+                        <Brush dataKey="date" height={22} stroke="#27272a" fill="#09090b" travellerWidth={8} tickFormatter={formatDateLabel} />
+                        <Bar dataKey="peso" name="Peso" fill="#dc2626" radius={[4,4,0,0]} />
+                      </BarChart>
+                    ) : chartType === "area" ? (
+                      <AreaChart data={weightChartData} margin={{ top: 10, right: 10, left: -10, bottom: 20 }}>
+                        <defs>
+                          <linearGradient id="gw" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#dc2626" stopOpacity={0.3} />
+                            <stop offset="95%" stopColor="#dc2626" stopOpacity={0} />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
+                        <XAxis dataKey="date" tickLine={false} tickFormatter={formatDateLabel} style={{ fontSize: "10px", fill: "#71717a" }} />
+                        <YAxis tickLine={false} unit="kg" style={{ fontSize: "10px", fill: "#71717a" }} />
+                        <Tooltip labelFormatter={(label) => `Fecha: ${label}`} formatter={(value) => [`${value} kg`, "Peso"]}
+                          contentStyle={{ borderRadius: "12px", border: "1px solid #27272a", backgroundColor: "#09090b", color: "#fff" }} />
+                        <Brush dataKey="date" height={22} stroke="#27272a" fill="#09090b" travellerWidth={8} tickFormatter={formatDateLabel} />
+                        <Area type="monotone" dataKey="peso" name="Peso" stroke="#dc2626" strokeWidth={2.5} fill="url(#gw)" dot={{ r: 3, fill: "#dc2626" }} activeDot={{ r: 5 }} />
+                      </AreaChart>
+                    ) : (
+                      <LineChart data={weightChartData} margin={{ top: 10, right: 10, left: -10, bottom: 20 }}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
+                        <XAxis dataKey="date" tickLine={false} tickFormatter={formatDateLabel} style={{ fontSize: "10px", fill: "#71717a" }} />
+                        <YAxis tickLine={false} unit="kg" style={{ fontSize: "10px", fill: "#71717a" }} />
+                        <Tooltip labelFormatter={(label) => `Fecha: ${label}`} formatter={(value) => [`${value} kg`, "Peso"]}
+                          contentStyle={{ borderRadius: "12px", border: "1px solid #27272a", backgroundColor: "#09090b", color: "#fff" }} />
+                        <Brush dataKey="date" height={22} stroke="#27272a" fill="#09090b" travellerWidth={8} tickFormatter={formatDateLabel} />
+                        <Line type="monotone" dataKey="peso" name="Peso" stroke="#dc2626" strokeWidth={2.5} dot={{ r: 3, fill: "#dc2626" }} activeDot={{ r: 5 }} />
+                      </LineChart>
+                    )
+                  ) : (
+                    chartType === "bar" ? (
+                      <BarChart data={measurementsChartData} margin={{ top: 10, right: 10, left: -10, bottom: 20 }}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
+                        <XAxis dataKey="date" tickLine={false} tickFormatter={formatDateLabel} style={{ fontSize: "10px", fill: "#71717a" }} />
+                        <YAxis tickLine={false} unit="cm" style={{ fontSize: "10px", fill: "#71717a" }} />
+                        <Tooltip labelFormatter={(label) => `Fecha: ${label}`}
+                          formatter={(value, name) => value === null ? ["Sin dato", name] : [`${value} cm`, name]}
+                          contentStyle={{ borderRadius: "12px", border: "1px solid #27272a", backgroundColor: "#09090b", color: "#fff" }} />
+                        <Legend verticalAlign="top" height={28} iconType="circle" wrapperStyle={{ fontSize: "11px" }} />
+                        <Brush dataKey="date" height={22} stroke="#27272a" fill="#09090b" travellerWidth={8} tickFormatter={formatDateLabel} />
+                        {activeMetrics.includes("pecho") && <Bar dataKey="pecho" name="Pecho" fill="#ef4444" radius={[3,3,0,0]} />}
+                        {activeMetrics.includes("cintura") && <Bar dataKey="cintura" name="Cintura" fill="#f97316" radius={[3,3,0,0]} />}
+                        {activeMetrics.includes("cadera") && <Bar dataKey="cadera" name="Cadera" fill="#fb7185" radius={[3,3,0,0]} />}
+                        {activeMetrics.includes("brazos") && <Bar dataKey="brazos" name="Brazos" fill="#a78bfa" radius={[3,3,0,0]} />}
+                        {activeMetrics.includes("piernas") && <Bar dataKey="piernas" name="Piernas" fill="#34d399" radius={[3,3,0,0]} />}
+                      </BarChart>
+                    ) : chartType === "area" ? (
+                      <AreaChart data={measurementsChartData} margin={{ top: 10, right: 10, left: -10, bottom: 20 }}>
+                        <defs>
+                          {[["gpe","#ef4444"],["gci","#f97316"],["gca","#fb7185"],["gbr","#a78bfa"],["gpi","#34d399"]].map(([id,c]) => (
+                            <linearGradient key={id} id={id} x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="5%" stopColor={c} stopOpacity={0.25} />
+                              <stop offset="95%" stopColor={c} stopOpacity={0} />
+                            </linearGradient>
+                          ))}
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
+                        <XAxis dataKey="date" tickLine={false} tickFormatter={formatDateLabel} style={{ fontSize: "10px", fill: "#71717a" }} />
+                        <YAxis tickLine={false} unit="cm" style={{ fontSize: "10px", fill: "#71717a" }} />
+                        <Tooltip labelFormatter={(label) => `Fecha: ${label}`}
+                          formatter={(value, name) => value === null ? ["Sin dato", name] : [`${value} cm`, name]}
+                          contentStyle={{ borderRadius: "12px", border: "1px solid #27272a", backgroundColor: "#09090b", color: "#fff" }} />
+                        <Legend verticalAlign="top" height={28} iconType="circle" wrapperStyle={{ fontSize: "11px" }} />
+                        <Brush dataKey="date" height={22} stroke="#27272a" fill="#09090b" travellerWidth={8} tickFormatter={formatDateLabel} />
+                        {activeMetrics.includes("pecho") && <Area type="monotone" dataKey="pecho" name="Pecho" stroke="#ef4444" strokeWidth={2} fill="url(#gpe)" connectNulls />}
+                        {activeMetrics.includes("cintura") && <Area type="monotone" dataKey="cintura" name="Cintura" stroke="#f97316" strokeWidth={2} fill="url(#gci)" connectNulls />}
+                        {activeMetrics.includes("cadera") && <Area type="monotone" dataKey="cadera" name="Cadera" stroke="#fb7185" strokeWidth={2} fill="url(#gca)" connectNulls />}
+                        {activeMetrics.includes("brazos") && <Area type="monotone" dataKey="brazos" name="Brazos" stroke="#a78bfa" strokeWidth={2} fill="url(#gbr)" connectNulls />}
+                        {activeMetrics.includes("piernas") && <Area type="monotone" dataKey="piernas" name="Piernas" stroke="#34d399" strokeWidth={2} fill="url(#gpi)" connectNulls />}
+                      </AreaChart>
+                    ) : (
+                      <LineChart data={measurementsChartData} margin={{ top: 10, right: 10, left: -10, bottom: 20 }}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
+                        <XAxis dataKey="date" tickLine={false} tickFormatter={formatDateLabel} style={{ fontSize: "10px", fill: "#71717a" }} />
+                        <YAxis tickLine={false} unit="cm" style={{ fontSize: "10px", fill: "#71717a" }} />
+                        <Tooltip labelFormatter={(label) => `Fecha: ${label}`}
+                          formatter={(value, name) => value === null ? ["Sin dato", name] : [`${value} cm`, name]}
+                          contentStyle={{ borderRadius: "12px", border: "1px solid #27272a", backgroundColor: "#09090b", color: "#fff" }} />
+                        <Legend verticalAlign="top" height={28} iconType="circle" wrapperStyle={{ fontSize: "11px" }} />
+                        <Brush dataKey="date" height={22} stroke="#27272a" fill="#09090b" travellerWidth={8} tickFormatter={formatDateLabel} />
+                        {activeMetrics.includes("pecho") && <Line type="monotone" dataKey="pecho" name="Pecho" stroke="#ef4444" strokeWidth={2} dot={{ r: 2.5 }} connectNulls />}
+                        {activeMetrics.includes("cintura") && <Line type="monotone" dataKey="cintura" name="Cintura" stroke="#f97316" strokeWidth={2} dot={{ r: 2.5 }} connectNulls />}
+                        {activeMetrics.includes("cadera") && <Line type="monotone" dataKey="cadera" name="Cadera" stroke="#fb7185" strokeWidth={2} dot={{ r: 2.5 }} connectNulls />}
+                        {activeMetrics.includes("brazos") && <Line type="monotone" dataKey="brazos" name="Brazos" stroke="#a78bfa" strokeWidth={2} dot={{ r: 2.5 }} connectNulls />}
+                        {activeMetrics.includes("piernas") && <Line type="monotone" dataKey="piernas" name="Piernas" stroke="#34d399" strokeWidth={2} dot={{ r: 2.5 }} connectNulls />}
+                      </LineChart>
+                    )
+                  )}
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
