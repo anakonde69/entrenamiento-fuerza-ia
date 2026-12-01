@@ -220,6 +220,9 @@ export default function BodyMetricsTracker({ metrics, onAddMetric, onDeleteMetri
                 className="w-full px-4 py-2 text-sm rounded-xl border border-zinc-800 bg-black text-white placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-red-500 font-mono" required />
             </div>
 
+            {/* ===== FOTOS DE PROGRESO ===== */}
+            <BodyPhotoCapture />
+
             <div className="border-t border-zinc-850 pt-3">
               <span className="text-xs font-bold text-red-500 block mb-2 font-mono">PERÍMETROS (OPCIONAL)</span>
               <div className="grid grid-cols-2 gap-3.5">
@@ -583,8 +586,6 @@ export default function BodyMetricsTracker({ metrics, onAddMetric, onDeleteMetri
         </div>
       </div>
 
-      {/* ===== FOTOS DE PROGRESO ===== */}
-      <BodyPhotoCapture />
     </div>
   );
 }

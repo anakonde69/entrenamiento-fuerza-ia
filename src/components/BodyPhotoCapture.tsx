@@ -4,7 +4,7 @@
  * Falls back to IndexedDB for offline captures; syncs when connection restored.
  */
 import { useState, useRef, useEffect, useCallback } from "react";
-import { Camera, X, Download, Trash2, Video, FlipHorizontal, User, CloudUpload, Loader2 } from "lucide-react";
+import { Camera, X, Download, Trash2, Video, FlipHorizontal, User, CloudUpload, Loader2, Zap, ZapOff, ZoomIn, ZoomOut, Timer } from "lucide-react";
 import { auth, db } from "../lib/firebase";
 import { getStorage, ref as storageRef, uploadBytes, getDownloadURL, deleteObject, getBlob } from "firebase/storage";
 import { onAuthStateChanged } from "firebase/auth";
@@ -116,6 +116,12 @@ export default function BodyPhotoCapture() {
   const [cameraError,     setCameraError]     = useState<string|null>(null);
   const [videoError,      setVideoError]      = useState<string|null>(null);
   const [uploadingId,     setUploadingId]     = useState<string|null>(null);
+  const [flashOn,         setFlashOn]         = useState(false);
+  const [flashSupported,  setFlashSupported]  = useState(false);
+  const [zoomLevel,       setZoomLevel]       = useState(1);
+  const [timerSecs,       setTimerSecs]       = useState<0|3|10>(0);
+  const [countdown,       setCountdown]       = useState<number|null>(null);
+  const [screenFlash,     setScreenFlash]     = useState(false);
 
   const videoRef  = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream|null>(null);
@@ -250,6 +256,10 @@ export default function BodyPhotoCapture() {
       });
       streamRef.current = stream;
       if (videoRef.current) videoRef.current.srcObject = stream;
+      const track = stream.getVideoTracks()[0];
+      let caps: Record<string, unknown> | undefined;
+      try { caps = track?.getCapabilities?.() as Record<string, unknown>; } catch { caps = undefined; }
+      setFlashSupported(!!(caps && caps["torch"]));
     } catch {
       setCameraError("No se pudo acceder a la cámara. Comprueba los permisos del navegador.");
     }
@@ -266,16 +276,45 @@ export default function BodyPhotoCapture() {
     }
   }, [cameraOpen, facingMode, startCamera]);
 
+  // ─── Flash ────────────────────────────────────────────────────────────────
+  // Rear camera with torch → real flash (luz). Otherwise → white screen flash.
+  const setTorch = async (on: boolean) => {
+    const track = streamRef.current?.getVideoTracks()[0];
+    if (!track || !flashSupported) return;
+    try { await track.applyConstraints({ advanced: [{ torch: on } as unknown as MediaTrackConstraintSet] }); } catch { /* ignore */ }
+  };
+
+  // Shutter: handles timer + flash, then captures
+  const handleShutter = async () => {
+    if (countdown !== null) return;
+    if (timerSecs > 0) {
+      for (let n = timerSecs; n > 0; n--) {
+        setCountdown(n);
+        await new Promise(r => setTimeout(r, 1000));
+      }
+      setCountdown(null);
+    }
+    if (flashOn) {
+      if (flashSupported) { await setTorch(true); await new Promise(r => setTimeout(r, 400)); }
+      else { setScreenFlash(true); await new Promise(r => setTimeout(r, 350)); }
+    }
+    await capturePhoto();
+    if (flashOn) { if (flashSupported) await setTorch(false); setScreenFlash(false); }
+  };
+
   // ─── Capture ──────────────────────────────────────────────────────────────
   const capturePhoto = async () => {
     if (!videoRef.current || !canvasRef.current) return;
     const v = videoRef.current;
     const c = canvasRef.current;
-    c.width  = v.videoWidth  || 720;
-    c.height = v.videoHeight || 1280;
+    const vw = v.videoWidth  || 720;
+    const vh = v.videoHeight || 1280;
+    c.width  = vw;
+    c.height = vh;
     const ctx = c.getContext("2d")!;
     if (facingMode === "user") { ctx.translate(c.width, 0); ctx.scale(-1, 1); }
-    ctx.drawImage(v, 0, 0, c.width, c.height);
+    const sw = vw / zoomLevel, sh = vh / zoomLevel;
+    ctx.drawImage(v, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, c.width, c.height);
     const dataUrl = c.toDataURL("image/jpeg", 0.85);
 
     const localId = "photo_" + Date.now();
@@ -422,7 +461,7 @@ export default function BodyPhotoCapture() {
         </div>
         <div className="flex items-center gap-2">
           {unsyncedCount > 0 && uid() && (
-            <button
+            <button type="button"
               onClick={syncUnsynced}
               disabled={syncing}
               className="flex items-center gap-1.5 px-2.5 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-xl text-xs font-bold transition-colors cursor-pointer"
@@ -435,7 +474,7 @@ export default function BodyPhotoCapture() {
               <span className="text-yellow-500">{unsyncedCount}</span>
             </button>
           )}
-          <button
+          <button type="button"
             onClick={() => setCameraOpen(true)}
             className="flex items-center gap-1.5 px-3.5 py-2.5 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-black uppercase tracking-wide transition-colors cursor-pointer shrink-0"
           >
@@ -521,7 +560,7 @@ export default function BodyPhotoCapture() {
               >
                 <Download className="w-3.5 h-3.5" />Descargar vídeo
               </a>
-              <button
+              <button type="button"
                 onClick={() => { setVideoUrl(null); generateVideo(); }}
                 className="w-full py-1.5 text-zinc-500 text-xs hover:text-white transition-colors"
               >
@@ -529,7 +568,7 @@ export default function BodyPhotoCapture() {
               </button>
             </div>
           ) : (
-            <button
+            <button type="button"
               onClick={generateVideo}
               className="w-full flex items-center justify-center gap-2 py-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-white rounded-xl text-xs font-black uppercase tracking-wide transition-colors cursor-pointer"
             >
@@ -544,22 +583,40 @@ export default function BodyPhotoCapture() {
       {cameraOpen && (
         <div className="fixed inset-0 z-[300] bg-black flex flex-col">
           <div className="flex items-center justify-between p-3 shrink-0 bg-black/70">
-            <button onClick={() => setCameraOpen(false)} className="p-2 text-white bg-zinc-900/80 rounded-full cursor-pointer">
+            <button type="button" onClick={() => setCameraOpen(false)} className="p-2 text-white bg-zinc-900/80 rounded-full cursor-pointer">
               <X className="w-5 h-5" />
             </button>
             <input
               value={photoLabel}
               onChange={e => setPhotoLabel(e.target.value)}
+              onKeyDown={e => { if (e.key === "Enter") e.preventDefault(); }}
               maxLength={24}
               className="bg-black/70 border border-zinc-700 text-white text-sm text-center rounded-xl px-3 py-1.5 w-36 focus:outline-none focus:border-red-600"
               placeholder="Etiqueta…"
             />
-            <button
-              onClick={() => setFacingMode(f => f === "user" ? "environment" : "user")}
-              className="p-2 text-white bg-zinc-900/80 rounded-full cursor-pointer"
-            >
-              <FlipHorizontal className="w-5 h-5" />
-            </button>
+            <div className="flex gap-2">
+              <button type="button"
+                onClick={() => setFlashOn(f => !f)}
+                className={`p-2 rounded-full cursor-pointer ${flashOn ? "bg-yellow-400 text-black" : "bg-zinc-900/80 text-white"}`}
+                title="Flash"
+              >
+                {flashOn ? <Zap className="w-5 h-5" /> : <ZapOff className="w-5 h-5" />}
+              </button>
+              <button type="button"
+                onClick={() => setTimerSecs(t => t === 0 ? 3 : t === 3 ? 10 : 0)}
+                className={`p-2 rounded-full cursor-pointer flex items-center gap-1 ${timerSecs ? "bg-red-600 text-white" : "bg-zinc-900/80 text-white"}`}
+                title="Temporizador"
+              >
+                <Timer className="w-5 h-5" />{timerSecs > 0 && <span className="text-xs font-black">{timerSecs}s</span>}
+              </button>
+              <button type="button"
+                onClick={() => { setFacingMode(f => f === "user" ? "environment" : "user"); setZoomLevel(1); setFlashOn(false); }}
+                className="p-2 text-white bg-zinc-900/80 rounded-full cursor-pointer"
+                title="Cambiar cámara"
+              >
+                <FlipHorizontal className="w-5 h-5" />
+              </button>
+            </div>
           </div>
 
           <div className="relative flex-1 overflow-hidden bg-zinc-950">
@@ -568,7 +625,7 @@ export default function BodyPhotoCapture() {
             ) : (
               <video ref={videoRef} autoPlay playsInline muted
                 className="w-full h-full object-cover"
-                style={{ transform: facingMode === "user" ? "scaleX(-1)" : "none" }}
+                style={{ transform: `${facingMode === "user" ? "scaleX(-1) " : ""}scale(${zoomLevel})`, transformOrigin: "center center" }}
               />
             )}
             {!cameraError && overlayMode === "silhouette" && <HumanSilhouette />}
@@ -581,6 +638,12 @@ export default function BodyPhotoCapture() {
                 style={{ opacity: 0.28, mixBlendMode: "screen" }}
               />
             )}
+            {countdown !== null && (
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                <span className="text-white text-8xl font-black drop-shadow-[0_0_20px_rgba(0,0,0,0.9)]">{countdown}</span>
+              </div>
+            )}
+            {screenFlash && <div className="absolute inset-0 bg-white z-10 pointer-events-none" />}
             {!cameraError && (
               <div className="absolute inset-0 pointer-events-none">
                 <div className="absolute left-1/2 inset-y-0 w-px bg-white/8" style={{ transform: "translateX(-50%)" }} />
@@ -595,7 +658,7 @@ export default function BodyPhotoCapture() {
               {(["silhouette","ghost","none"] as const).map(mode => {
                 const disabled = mode === "ghost" && !lastPhoto;
                 return (
-                  <button
+                  <button type="button"
                     key={mode}
                     onClick={() => !disabled && setOverlayMode(mode)}
                     className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
@@ -607,9 +670,25 @@ export default function BodyPhotoCapture() {
                 );
               })}
             </div>
+            <div className="flex items-center gap-3 px-2">
+              <button type="button" onClick={() => setZoomLevel(z => Math.max(1, +(z - 0.5).toFixed(2)))} className="p-1.5 text-zinc-300 bg-zinc-800 rounded-full cursor-pointer"><ZoomOut className="w-4 h-4" /></button>
+              <input type="range" min="1" max="4" step="0.1" value={zoomLevel}
+                onChange={e => setZoomLevel(Number(e.target.value))}
+                className="flex-1 accent-red-600 cursor-pointer" />
+              <button type="button" onClick={() => setZoomLevel(z => Math.min(4, +(z + 0.5).toFixed(2)))} className="p-1.5 text-zinc-300 bg-zinc-800 rounded-full cursor-pointer"><ZoomIn className="w-4 h-4" /></button>
+              <span className="text-xs text-white font-mono w-9 text-right">{zoomLevel.toFixed(1)}×</span>
+            </div>
+            <div className="flex justify-center gap-2">
+              {[1, 2, 3].map(z => (
+                <button type="button" key={z} onClick={() => setZoomLevel(z)}
+                  className={`w-10 h-8 rounded-full text-xs font-black cursor-pointer ${Math.abs(zoomLevel - z) < 0.05 ? "bg-white text-black" : "bg-zinc-800 text-zinc-300"}`}>
+                  {z}×
+                </button>
+              ))}
+            </div>
             <div className="flex justify-center">
-              <button
-                onClick={capturePhoto}
+              <button type="button"
+                onClick={handleShutter}
                 disabled={!!cameraError}
                 className="w-20 h-20 rounded-full border-4 border-white bg-white/10 hover:bg-white/20 transition-colors cursor-pointer flex items-center justify-center disabled:opacity-30"
               >
@@ -632,13 +711,13 @@ export default function BodyPhotoCapture() {
               </p>
             </div>
             <div className="flex gap-2">
-              <button
+              <button type="button"
                 onClick={() => setConfirmDelete(expandedPhoto.id)}
                 className="p-2 text-red-400 hover:text-white hover:bg-red-900/60 rounded-xl transition-colors cursor-pointer"
               >
                 <Trash2 className="w-5 h-5" />
               </button>
-              <button
+              <button type="button"
                 onClick={() => setExpandedPhoto(null)}
                 className="p-2 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-xl transition-colors cursor-pointer"
               >
@@ -665,13 +744,13 @@ export default function BodyPhotoCapture() {
             <p className="text-white text-sm font-bold">¿Eliminar esta foto?</p>
             <p className="text-zinc-400 text-xs">Se eliminará de todos tus dispositivos. No se puede deshacer.</p>
             <div className="flex gap-3">
-              <button
+              <button type="button"
                 onClick={() => setConfirmDelete(null)}
                 className="flex-1 py-2.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 rounded-xl text-xs font-bold transition-colors cursor-pointer"
               >
                 Cancelar
               </button>
-              <button
+              <button type="button"
                 onClick={() => handleDelete(confirmDelete)}
                 className="flex-1 py-2.5 bg-red-700 hover:bg-red-600 text-white rounded-xl text-xs font-black transition-colors cursor-pointer"
               >
