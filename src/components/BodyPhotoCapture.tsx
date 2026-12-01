@@ -277,29 +277,36 @@ export default function BodyPhotoCapture() {
   }, [cameraOpen, facingMode, startCamera]);
 
   // ─── Flash ────────────────────────────────────────────────────────────────
-  // Rear camera with torch → real flash (luz). Otherwise → white screen flash.
+  // Intentar torch en la cámara trasera (silencia errores si no soportado).
   const setTorch = async (on: boolean) => {
     const track = streamRef.current?.getVideoTracks()[0];
-    if (!track || !flashSupported) return;
-    try { await track.applyConstraints({ advanced: [{ torch: on } as unknown as MediaTrackConstraintSet] }); } catch { /* ignore */ }
+    if (!track) return;
+    try {
+      await track.applyConstraints({ advanced: [{ torch: on } as unknown as MediaTrackConstraintSet] });
+    } catch { /* torch no soportado en este navegador */ }
   };
 
-  // Shutter: handles timer + flash, then captures
+  // Shutter: temporizador → flash → captura → apagar flash
   const handleShutter = async () => {
     if (countdown !== null) return;
     if (timerSecs > 0) {
       for (let n = timerSecs; n > 0; n--) {
         setCountdown(n);
-        await new Promise(r => setTimeout(r, 1000));
+        await new Promise(res => setTimeout(res, 1000));
       }
       setCountdown(null);
     }
     if (flashOn) {
-      if (flashSupported) { await setTorch(true); await new Promise(r => setTimeout(r, 400)); }
-      else { setScreenFlash(true); await new Promise(r => setTimeout(r, 350)); }
+      // Pantalla blanca siempre (ilumina al sujeto desde la pantalla / feedback visual)
+      setScreenFlash(true);
+      // Si es cámara trasera, también intentar torch del LED
+      if (facingMode === "environment") await setTorch(true);
+      // Esperar a que el navegador renderice el flash de pantalla antes de capturar
+      await new Promise(res => requestAnimationFrame(() => setTimeout(res, 300)));
     }
     await capturePhoto();
-    if (flashOn) { if (flashSupported) await setTorch(false); setScreenFlash(false); }
+    setScreenFlash(false);
+    if (flashOn && facingMode === "environment") await setTorch(false);
   };
 
   // ─── Capture ──────────────────────────────────────────────────────────────
@@ -635,7 +642,7 @@ export default function BodyPhotoCapture() {
                 alt="ghost"
                 crossOrigin={lastPhoto.storageUrl && !lastPhoto.dataUrl ? "anonymous" : undefined}
                 className="absolute inset-0 w-full h-full object-cover pointer-events-none"
-                style={{ opacity: 0.28, mixBlendMode: "screen" }}
+                style={{ opacity: 0.55 }}
               />
             )}
             {countdown !== null && (
