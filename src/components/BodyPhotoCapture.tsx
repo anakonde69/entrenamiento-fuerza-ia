@@ -1,16 +1,30 @@
+/**
+ * BodyPhotoCapture — weekly progress photos
+ * Storage: Firebase Storage (images) + Firestore (metadata)
+ * Falls back to IndexedDB for offline captures; syncs when connection restored.
+ */
 import { useState, useRef, useEffect, useCallback } from "react";
-import { Camera, X, Download, Trash2, Video, FlipHorizontal, User } from "lucide-react";
+import { Camera, X, Download, Trash2, Video, FlipHorizontal, User, CloudUpload, Loader2 } from "lucide-react";
+import { auth, db } from "../lib/firebase";
+import { getStorage, ref as storageRef, uploadBytes, getDownloadURL, deleteObject, getBlob } from "firebase/storage";
+import { onAuthStateChanged } from "firebase/auth";
+import {
+  collection, addDoc, query, where, getDocs, deleteDoc, doc,
+} from "firebase/firestore";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 interface BodyPhoto {
-  id: string;
-  date: string;      // "2024-01-15"
+  id: string;          // Firestore doc id or local id
+  date: string;        // "2024-01-15"
   label: string;
-  dataUrl: string;   // "data:image/jpeg;base64,..."
   timestamp: number;
+  storageUrl?: string; // remote URL (Firestore-backed)
+  storagePath?: string; // path in Firebase Storage
+  dataUrl?: string;    // local fallback (IndexedDB-backed)
+  synced: boolean;
 }
 
-// ─── IndexedDB helpers ────────────────────────────────────────────────────────
+// ─── IndexedDB (local cache / offline) ───────────────────────────────────────
 const DB_NAME = "xopats_body_photos";
 const STORE   = "photos";
 
@@ -18,36 +32,41 @@ function openPhotoDB(): Promise<IDBDatabase> {
   return new Promise((res, rej) => {
     const r = indexedDB.open(DB_NAME, 1);
     r.onupgradeneeded = () => {
-      const db = r.result;
-      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: "id" });
+      if (!r.result.objectStoreNames.contains(STORE)) r.result.createObjectStore(STORE, { keyPath: "id" });
     };
     r.onsuccess = () => res(r.result);
     r.onerror  = () => rej(r.error);
   });
 }
-async function dbGetAll(): Promise<BodyPhoto[]> {
-  const db = await openPhotoDB();
-  return new Promise((res, rej) => {
-    const req = db.transaction(STORE, "readonly").objectStore(STORE).getAll();
-    req.onsuccess = () => res((req.result as BodyPhoto[]).sort((a, b) => a.timestamp - b.timestamp));
-    req.onerror  = () => rej(req.error);
-  });
+async function idbGetAll(): Promise<BodyPhoto[]> {
+  try {
+    const db = await openPhotoDB();
+    return new Promise((res, rej) => {
+      const req = db.transaction(STORE, "readonly").objectStore(STORE).getAll();
+      req.onsuccess = () => res((req.result as BodyPhoto[]).sort((a, b) => a.timestamp - b.timestamp));
+      req.onerror  = () => rej(req.error);
+    });
+  } catch { return []; }
 }
-async function dbSave(p: BodyPhoto) {
-  const db = await openPhotoDB();
-  return new Promise<void>((res, rej) => {
-    const req = db.transaction(STORE, "readwrite").objectStore(STORE).put(p);
-    req.onsuccess = () => res();
-    req.onerror  = () => rej(req.error);
-  });
+async function idbSave(p: BodyPhoto) {
+  try {
+    const db = await openPhotoDB();
+    await new Promise<void>((res, rej) => {
+      const req = db.transaction(STORE, "readwrite").objectStore(STORE).put(p);
+      req.onsuccess = () => res();
+      req.onerror  = () => rej(req.error);
+    });
+  } catch { /* ignore */ }
 }
-async function dbDelete(id: string) {
-  const db = await openPhotoDB();
-  return new Promise<void>((res, rej) => {
-    const req = db.transaction(STORE, "readwrite").objectStore(STORE).delete(id);
-    req.onsuccess = () => res();
-    req.onerror  = () => rej(req.error);
-  });
+async function idbDelete(id: string) {
+  try {
+    const db = await openPhotoDB();
+    await new Promise<void>((res, rej) => {
+      const req = db.transaction(STORE, "readwrite").objectStore(STORE).delete(id);
+      req.onsuccess = () => res();
+      req.onerror  = () => rej(req.error);
+    });
+  } catch { /* ignore */ }
 }
 
 // ─── Silhouette SVG ───────────────────────────────────────────────────────────
@@ -59,27 +78,18 @@ function HumanSilhouette() {
       className="absolute pointer-events-none"
       style={{ top: "8%", left: "50%", transform: "translateX(-50%)", height: "82%", width: "auto", filter: "drop-shadow(0 0 6px rgba(255,255,255,0.4))" }}
     >
-      {/* Head */}
       <circle cx="60" cy="26" r="22" stroke="white" strokeWidth="2.5" />
-      {/* Neck */}
       <path d="M53 47 L53 58 L67 58 L67 47" stroke="white" strokeWidth="2" />
-      {/* Shoulders & torso */}
       <path d="M20 68 Q60 58 100 68 L105 170 Q60 182 15 170 Z" stroke="white" strokeWidth="2.5" fill="none" />
-      {/* Arms */}
       <path d="M20 68 L4 135 Q2 150 8 162" stroke="white" strokeWidth="2.5" strokeLinecap="round" fill="none" />
       <path d="M100 68 L116 135 Q118 150 112 162" stroke="white" strokeWidth="2.5" strokeLinecap="round" fill="none" />
-      {/* Hands */}
       <ellipse cx="8"   cy="169" rx="7" ry="9" stroke="white" strokeWidth="2" />
       <ellipse cx="112" cy="169" rx="7" ry="9" stroke="white" strokeWidth="2" />
-      {/* Hips */}
       <path d="M15 170 Q60 185 105 170 L108 205 Q60 215 12 205 Z" stroke="white" strokeWidth="2.5" fill="none" />
-      {/* Legs */}
       <path d="M34 205 L27 295 Q26 308 32 318" stroke="white" strokeWidth="2.5" strokeLinecap="round" fill="none" />
       <path d="M86 205 L93 295 Q94 308 88 318" stroke="white" strokeWidth="2.5" strokeLinecap="round" fill="none" />
-      {/* Feet */}
       <ellipse cx="31" cy="325" rx="16" ry="8" stroke="white" strokeWidth="2" />
       <ellipse cx="89" cy="325" rx="16" ry="8" stroke="white" strokeWidth="2" />
-      {/* Guide lines */}
       <line x1="0" y1="58"  x2="120" y2="58"  stroke="white" strokeWidth="1" strokeDasharray="4 3" opacity="0.35" />
       <line x1="0" y1="118" x2="120" y2="118" stroke="white" strokeWidth="1" strokeDasharray="4 3" opacity="0.35" />
       <line x1="0" y1="170" x2="120" y2="170" stroke="white" strokeWidth="1" strokeDasharray="4 3" opacity="0.35" />
@@ -92,6 +102,7 @@ function HumanSilhouette() {
 export default function BodyPhotoCapture() {
   const [photos,          setPhotos]          = useState<BodyPhoto[]>([]);
   const [loading,         setLoading]         = useState(true);
+  const [syncing,         setSyncing]         = useState(false);
   const [cameraOpen,      setCameraOpen]      = useState(false);
   const [facingMode,      setFacingMode]      = useState<"user"|"environment">("environment");
   const [overlayMode,     setOverlayMode]     = useState<"silhouette"|"ghost"|"none">("silhouette");
@@ -104,16 +115,65 @@ export default function BodyPhotoCapture() {
   const [msPerPhoto,      setMsPerPhoto]      = useState(1000);
   const [cameraError,     setCameraError]     = useState<string|null>(null);
   const [videoError,      setVideoError]      = useState<string|null>(null);
+  const [uploadingId,     setUploadingId]     = useState<string|null>(null);
 
   const videoRef  = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream|null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  // Load photos from IndexedDB
+  const uid = () => auth.currentUser?.uid;
+  const storage = getStorage();
+
+  // ─── Load photos: merge Firestore + unsynced IndexedDB ───────────────────
   useEffect(() => {
-    dbGetAll()
-      .then(p => { setPhotos(p); setLoading(false); })
-      .catch(() => setLoading(false));
+    const load = async () => {
+      setLoading(true);
+      try {
+        const userId = uid();
+        let cloudPhotos: BodyPhoto[] = [];
+
+        if (userId) {
+          const q = query(
+            collection(db, "bodyPhotos"),
+            where("userId", "==", userId)
+          );
+          const snap = await getDocs(q);
+          cloudPhotos = snap.docs.map(d => ({
+            id: d.id,
+            date: d.data().date,
+            label: d.data().label,
+            timestamp: d.data().timestamp,
+            storageUrl: d.data().storageUrl,
+            storagePath: d.data().storagePath,
+            synced: true,
+          }));
+        }
+
+        // Also load IndexedDB photos (may include offline captures)
+        const localPhotos = await idbGetAll();
+        // Reuse local copies of cloud photos (faster, no CORS)
+        const localById = new Map(localPhotos.map(p => [p.id, p]));
+        cloudPhotos = cloudPhotos.map(p => ({ ...p, dataUrl: localById.get(p.id)?.dataUrl }));
+        const cloudIds = new Set(cloudPhotos.map(p => p.id));
+        const unsyncedLocal = localPhotos.filter(p => !p.synced && !cloudIds.has(p.id));
+
+        const merged = [
+          ...cloudPhotos,
+          ...unsyncedLocal,
+        ].sort((a, b) => a.timestamp - b.timestamp);
+
+        setPhotos(merged);
+      } catch (e) {
+        console.error("Error loading photos:", e);
+        // Fallback to IndexedDB only
+        const localPhotos = await idbGetAll();
+        setPhotos(localPhotos);
+      } finally {
+        setLoading(false);
+      }
+    };
+    const unsub = onAuthStateChanged(auth, () => { load(); });
+    return () => unsub();
   }, []);
 
   // Auto-label
@@ -121,7 +181,65 @@ export default function BodyPhotoCapture() {
     setPhotoLabel(`Semana ${photos.length + 1}`);
   }, [photos.length]);
 
-  // Start/stop camera stream
+  // ─── Upload a photo to Firebase Storage + Firestore ──────────────────────
+  const uploadToFirebase = async (photo: BodyPhoto): Promise<BodyPhoto | null> => {
+    const userId = uid();
+    if (!userId || !photo.dataUrl) return null;
+    try {
+      // Convert dataUrl to blob
+      const res  = await fetch(photo.dataUrl);
+      const blob = await res.blob();
+      const path  = `body-photos/${userId}/${photo.id}.jpg`;
+      const fileRef = storageRef(storage, path);
+      await uploadBytes(fileRef, blob, { contentType: "image/jpeg" });
+      const url = await getDownloadURL(fileRef);
+
+      // Save metadata to Firestore
+      const firestoreDoc = await addDoc(collection(db, "bodyPhotos"), {
+        userId,
+        date:      photo.date,
+        label:     photo.label,
+        timestamp: photo.timestamp,
+        storageUrl: url,
+        storagePath: path,
+      });
+
+      const synced: BodyPhoto = {
+        ...photo,
+        id: firestoreDoc.id,
+        storageUrl: url,
+        storagePath: path,
+        dataUrl: photo.dataUrl, // keep local copy
+        synced: true,
+      };
+      // Update IndexedDB with new Firestore id
+      await idbDelete(photo.id);
+      await idbSave(synced);
+      return synced;
+    } catch (e) {
+      console.error("Error uploading photo:", e);
+      return null;
+    }
+  };
+
+  // ─── Sync all unsynced local photos ──────────────────────────────────────
+  const syncUnsynced = async () => {
+    if (syncing) return;
+    const toSync = photos.filter(p => !p.synced && p.dataUrl);
+    if (toSync.length === 0) return;
+    setSyncing(true);
+    for (const photo of toSync) {
+      setUploadingId(photo.id);
+      const synced = await uploadToFirebase(photo);
+      if (synced) {
+        setPhotos(prev => prev.map(p => p.id === photo.id ? synced : p));
+      }
+    }
+    setUploadingId(null);
+    setSyncing(false);
+  };
+
+  // ─── Camera ───────────────────────────────────────────────────────────────
   const startCamera = useCallback(async (mode: "user"|"environment") => {
     setCameraError(null);
     if (streamRef.current) streamRef.current.getTracks().forEach(t => t.stop());
@@ -148,8 +266,8 @@ export default function BodyPhotoCapture() {
     }
   }, [cameraOpen, facingMode, startCamera]);
 
-  // Capture photo
-  const capturePhoto = () => {
+  // ─── Capture ──────────────────────────────────────────────────────────────
+  const capturePhoto = async () => {
     if (!videoRef.current || !canvasRef.current) return;
     const v = videoRef.current;
     const c = canvasRef.current;
@@ -158,30 +276,59 @@ export default function BodyPhotoCapture() {
     const ctx = c.getContext("2d")!;
     if (facingMode === "user") { ctx.translate(c.width, 0); ctx.scale(-1, 1); }
     ctx.drawImage(v, 0, 0, c.width, c.height);
-    const dataUrl = c.toDataURL("image/jpeg", 0.88);
-    const now = new Date();
-    const photo: BodyPhoto = {
-      id: "photo_" + Date.now(),
-      date: now.toISOString().split("T")[0],
+    const dataUrl = c.toDataURL("image/jpeg", 0.85);
+
+    const localId = "photo_" + Date.now();
+    const localPhoto: BodyPhoto = {
+      id: localId,
+      date: new Date().toISOString().split("T")[0],
       label: photoLabel.trim() || `Foto ${photos.length + 1}`,
       dataUrl,
       timestamp: Date.now(),
+      synced: false,
     };
-    dbSave(photo).then(() => {
-      setPhotos(prev => [...prev, photo]);
-      setCameraOpen(false);
-    });
+
+    // Save locally first (immediate feedback)
+    await idbSave(localPhoto);
+    setPhotos(prev => [...prev, localPhoto]);
+    setCameraOpen(false);
+
+    // Then upload to Firebase in background
+    if (uid()) {
+      setUploadingId(localId);
+      const synced = await uploadToFirebase(localPhoto);
+      if (synced) {
+        setPhotos(prev => prev.map(p => p.id === localId ? synced : p));
+      }
+      setUploadingId(null);
+    }
   };
 
-  // Delete
+  // ─── Delete ───────────────────────────────────────────────────────────────
   const handleDelete = async (id: string) => {
-    await dbDelete(id);
+    const photo = photos.find(p => p.id === id);
+    if (!photo) return;
+
+    // Delete from Firestore + Storage if synced
+    if (photo.synced) {
+      try {
+        await deleteDoc(doc(db, "bodyPhotos", id));
+        const userId = uid();
+        if (userId) {
+          const path = photo.storagePath || `body-photos/${userId}/${id}.jpg`;
+          try { await deleteObject(storageRef(storage, path)); } catch { /* may not exist */ }
+        }
+      } catch (e) { console.error("Error deleting from Firebase:", e); }
+    }
+
+    // Delete locally
+    await idbDelete(id);
     setPhotos(prev => prev.filter(p => p.id !== id));
     setConfirmDelete(null);
     if (expandedPhoto?.id === id) setExpandedPhoto(null);
   };
 
-  // Generate timelapse video
+  // ─── Video timelapse ──────────────────────────────────────────────────────
   const generateVideo = async () => {
     if (photos.length < 2) return;
     setVideoGenerating(true);
@@ -191,22 +338,13 @@ export default function BodyPhotoCapture() {
 
     try {
       const canvas = document.createElement("canvas");
-      canvas.width  = 720;
-      canvas.height = 1280;
+      canvas.width = 720; canvas.height = 1280;
       const ctx = canvas.getContext("2d")!;
 
-      if (!canvas.captureStream) {
-        setVideoError("Tu navegador no soporta generación de vídeo. Usa Chrome o Firefox.");
-        setVideoGenerating(false);
-        return;
-      }
-
       let mimeType = "video/webm;codecs=vp9";
-      if (!MediaRecorder.isTypeSupported(mimeType)) {
-        mimeType = MediaRecorder.isTypeSupported("video/webm") ? "video/webm" : "";
-      }
-      if (!mimeType) {
-        setVideoError("Tu navegador no soporta la grabación de vídeo. Usa Chrome o Firefox.");
+      if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = MediaRecorder.isTypeSupported("video/webm") ? "video/webm" : "";
+      if (!mimeType || !canvas.captureStream) {
+        setVideoError("Tu navegador no soporta generación de vídeo. Usa Chrome o Firefox.");
         setVideoGenerating(false);
         return;
       }
@@ -217,61 +355,58 @@ export default function BodyPhotoCapture() {
       recorder.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
 
       await new Promise<void>(resolve => {
-        recorder.onstop = () => {
-          const blob = new Blob(chunks, { type: mimeType });
-          setVideoUrl(URL.createObjectURL(blob));
-          resolve();
-        };
+        recorder.onstop = () => { setVideoUrl(URL.createObjectURL(new Blob(chunks, { type: mimeType }))); resolve(); };
+        recorder.start(100);
 
-        recorder.start(100); // collect data every 100ms
-
-        // Draw photos sequentially
         let i = 0;
         const drawNext = () => {
-          if (i >= photos.length) {
-            setTimeout(() => recorder.stop(), 300);
-            return;
-          }
+          if (i >= photos.length) { setTimeout(() => recorder.stop(), 300); return; }
+          const photo = photos[i];
+          const imgSrc = photo.dataUrl || photo.storageUrl || "";
+          if (!imgSrc) { i++; drawNext(); return; }
           const img = new Image();
+          if (!photo.dataUrl && photo.storagePath) {
+            getBlob(storageRef(storage, photo.storagePath))
+              .then(b => { img.src = URL.createObjectURL(b); })
+              .catch(() => { img.crossOrigin = "anonymous"; img.src = imgSrc; });
+          }
+          if (photo.storageUrl && !photo.dataUrl) img.crossOrigin = "anonymous";
           img.onload = () => {
-            // Black background
-            ctx.fillStyle = "#000";
-            ctx.fillRect(0, 0, 720, 1280);
-            // Cover-fit image
+            ctx.fillStyle = "#000"; ctx.fillRect(0, 0, 720, 1280);
             const scale = Math.max(720 / img.width, 1280 / img.height);
-            const w = img.width * scale;
-            const h = img.height * scale;
-            ctx.drawImage(img, (720 - w) / 2, (1280 - h) / 2, w, h);
-            // Label bar
-            ctx.fillStyle = "rgba(0,0,0,0.6)";
-            ctx.fillRect(0, 1180, 720, 100);
-            ctx.fillStyle = "#ffffff";
-            ctx.font = "bold 38px sans-serif";
-            ctx.textAlign = "center";
-            ctx.fillText(photos[i].label, 360, 1222);
-            ctx.fillStyle = "#aaaaaa";
-            ctx.font = "24px sans-serif";
-            ctx.fillText(photos[i].date, 360, 1258);
+            ctx.drawImage(img, (720 - img.width * scale) / 2, (1280 - img.height * scale) / 2, img.width * scale, img.height * scale);
+            ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(0, 1180, 720, 100);
+            ctx.fillStyle = "#fff"; ctx.font = "bold 38px sans-serif"; ctx.textAlign = "center";
+            ctx.fillText(photo.label, 360, 1222);
+            ctx.fillStyle = "#aaa"; ctx.font = "24px sans-serif";
+            ctx.fillText(photo.date, 360, 1258);
             setVideoProgress(Math.round(((i + 1) / photos.length) * 100));
             i++;
             setTimeout(drawNext, msPerPhoto);
           };
           img.onerror = () => { i++; drawNext(); };
-          img.src = photos[i].dataUrl;
+          if (photo.dataUrl || !photo.storagePath) img.src = imgSrc;
         };
         drawNext();
       });
-    } catch (err) {
-      setVideoError("Error al generar el vídeo. Intenta de nuevo.");
-      console.error(err);
+    } catch (e) {
+      setVideoError("Error al generar el vídeo. Inténtalo de nuevo.");
     } finally {
       setVideoGenerating(false);
     }
   };
 
-  const lastPhoto = photos.length > 0 ? photos[photos.length - 1] : null;
+  const getPhotoSrc = (photo: BodyPhoto) => photo.dataUrl || photo.storageUrl || "";
+  const lastPhoto   = photos.length > 0 ? photos[photos.length - 1] : null;
+  const unsyncedCount = photos.filter(p => !p.synced).length;
 
-  if (loading) return null;
+  if (loading) {
+    return (
+      <div className="bg-zinc-950 rounded-2xl border border-zinc-900 p-5 flex items-center justify-center h-32">
+        <Loader2 className="w-5 h-5 text-zinc-600 animate-spin" />
+      </div>
+    );
+  }
 
   return (
     <div className="bg-zinc-950 rounded-2xl border border-zinc-900 p-5 shadow-xl space-y-5">
@@ -282,15 +417,31 @@ export default function BodyPhotoCapture() {
             <Camera className="w-4 h-4 text-red-500 shrink-0" />Fotos de Progreso
           </h3>
           <p className="text-xs text-zinc-500 mt-0.5 leading-tight">
-            Foto semanal con guía para comparar tu evolución. Se guardan en este dispositivo.
+            Foto semanal con guía · sincronizado con tu cuenta
           </p>
         </div>
-        <button
-          onClick={() => setCameraOpen(true)}
-          className="flex items-center gap-1.5 px-3.5 py-2.5 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-black uppercase tracking-wide transition-colors cursor-pointer shrink-0"
-        >
-          <Camera className="w-3.5 h-3.5" />Foto
-        </button>
+        <div className="flex items-center gap-2">
+          {unsyncedCount > 0 && uid() && (
+            <button
+              onClick={syncUnsynced}
+              disabled={syncing}
+              className="flex items-center gap-1.5 px-2.5 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+              title={`${unsyncedCount} foto${unsyncedCount !== 1 ? "s" : ""} sin sincronizar`}
+            >
+              {syncing
+                ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                : <CloudUpload className="w-3.5 h-3.5 text-yellow-500" />
+              }
+              <span className="text-yellow-500">{unsyncedCount}</span>
+            </button>
+          )}
+          <button
+            onClick={() => setCameraOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2.5 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-black uppercase tracking-wide transition-colors cursor-pointer shrink-0"
+          >
+            <Camera className="w-3.5 h-3.5" />Foto
+          </button>
+        </div>
       </div>
 
       {/* Gallery */}
@@ -308,12 +459,26 @@ export default function BodyPhotoCapture() {
               style={{ aspectRatio: "9/16" }}
               onClick={() => setExpandedPhoto(photo)}
             >
-              <img src={photo.dataUrl} alt={photo.label} className="w-full h-full object-cover" />
+              <img
+                src={getPhotoSrc(photo)}
+                alt={photo.label}
+                className="w-full h-full object-cover"
+                crossOrigin={photo.storageUrl && !photo.dataUrl ? "anonymous" : undefined}
+              />
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
               <div className="absolute bottom-0 left-0 right-0 p-1.5">
                 <p className="text-white text-[10px] font-bold leading-tight truncate">{photo.label}</p>
                 <p className="text-zinc-400 text-[9px]">{photo.date}</p>
               </div>
+              {/* Sync indicator */}
+              {(!photo.synced || uploadingId === photo.id) && (
+                <div className="absolute top-1.5 right-1.5">
+                  {uploadingId === photo.id
+                    ? <Loader2 className="w-3.5 h-3.5 text-yellow-400 animate-spin drop-shadow" />
+                    : <CloudUpload className="w-3.5 h-3.5 text-yellow-400 drop-shadow" />
+                  }
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -378,12 +543,8 @@ export default function BodyPhotoCapture() {
       {/* ═══ CAMERA MODAL ═══ */}
       {cameraOpen && (
         <div className="fixed inset-0 z-[300] bg-black flex flex-col">
-          {/* Top bar */}
           <div className="flex items-center justify-between p-3 shrink-0 bg-black/70">
-            <button
-              onClick={() => setCameraOpen(false)}
-              className="p-2 text-white bg-zinc-900/80 rounded-full cursor-pointer"
-            >
+            <button onClick={() => setCameraOpen(false)} className="p-2 text-white bg-zinc-900/80 rounded-full cursor-pointer">
               <X className="w-5 h-5" />
             </button>
             <input
@@ -396,45 +557,32 @@ export default function BodyPhotoCapture() {
             <button
               onClick={() => setFacingMode(f => f === "user" ? "environment" : "user")}
               className="p-2 text-white bg-zinc-900/80 rounded-full cursor-pointer"
-              title="Cambiar cámara"
             >
               <FlipHorizontal className="w-5 h-5" />
             </button>
           </div>
 
-          {/* Camera view */}
           <div className="relative flex-1 overflow-hidden bg-zinc-950">
             {cameraError ? (
-              <div className="flex items-center justify-center h-full text-red-400 text-sm px-6 text-center">
-                {cameraError}
-              </div>
+              <div className="flex items-center justify-center h-full text-red-400 text-sm px-6 text-center">{cameraError}</div>
             ) : (
-              <video
-                ref={videoRef}
-                autoPlay
-                playsInline
-                muted
+              <video ref={videoRef} autoPlay playsInline muted
                 className="w-full h-full object-cover"
                 style={{ transform: facingMode === "user" ? "scaleX(-1)" : "none" }}
               />
             )}
-
-            {/* Silhouette overlay */}
             {!cameraError && overlayMode === "silhouette" && <HumanSilhouette />}
-
-            {/* Ghost (last photo) overlay */}
             {!cameraError && overlayMode === "ghost" && lastPhoto && (
               <img
-                src={lastPhoto.dataUrl}
+                src={getPhotoSrc(lastPhoto)}
                 alt="ghost"
+                crossOrigin={lastPhoto.storageUrl && !lastPhoto.dataUrl ? "anonymous" : undefined}
                 className="absolute inset-0 w-full h-full object-cover pointer-events-none"
                 style={{ opacity: 0.28, mixBlendMode: "screen" }}
               />
             )}
-
-            {/* Grid lines */}
             {!cameraError && (
-              <div className="absolute inset-0 pointer-events-none" aria-hidden>
+              <div className="absolute inset-0 pointer-events-none">
                 <div className="absolute left-1/2 inset-y-0 w-px bg-white/8" style={{ transform: "translateX(-50%)" }} />
                 <div className="absolute top-1/3 inset-x-0 h-px bg-white/8" />
                 <div className="absolute top-2/3 inset-x-0 h-px bg-white/8" />
@@ -442,9 +590,7 @@ export default function BodyPhotoCapture() {
             )}
           </div>
 
-          {/* Bottom controls */}
           <div className="bg-black/80 p-4 pb-8 shrink-0 space-y-4">
-            {/* Overlay mode selector */}
             <div className="flex justify-center gap-2">
               {(["silhouette","ghost","none"] as const).map(mode => {
                 const disabled = mode === "ghost" && !lastPhoto;
@@ -461,8 +607,6 @@ export default function BodyPhotoCapture() {
                 );
               })}
             </div>
-
-            {/* Shutter button */}
             <div className="flex justify-center">
               <button
                 onClick={capturePhoto}
@@ -473,7 +617,6 @@ export default function BodyPhotoCapture() {
               </button>
             </div>
           </div>
-
           <canvas ref={canvasRef} className="hidden" />
         </div>
       )}
@@ -484,7 +627,9 @@ export default function BodyPhotoCapture() {
           <div className="flex items-center justify-between p-4 shrink-0">
             <div>
               <p className="text-white font-black text-sm">{expandedPhoto.label}</p>
-              <p className="text-zinc-400 text-xs">{expandedPhoto.date}</p>
+              <p className="text-zinc-400 text-xs">{expandedPhoto.date}
+                {expandedPhoto.synced && <span className="ml-2 text-green-500 text-[10px]">✓ Sincronizado</span>}
+              </p>
             </div>
             <div className="flex gap-2">
               <button
@@ -503,9 +648,10 @@ export default function BodyPhotoCapture() {
           </div>
           <div className="flex-1 flex items-center justify-center p-4 overflow-hidden">
             <img
-              src={expandedPhoto.dataUrl}
+              src={getPhotoSrc(expandedPhoto)}
               alt={expandedPhoto.label}
               className="max-w-full max-h-full object-contain rounded-xl"
+              crossOrigin={expandedPhoto.storageUrl && !expandedPhoto.dataUrl ? "anonymous" : undefined}
             />
           </div>
         </div>
@@ -517,7 +663,7 @@ export default function BodyPhotoCapture() {
           <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-6 max-w-xs w-full text-center space-y-4 shadow-2xl">
             <Trash2 className="w-8 h-8 text-red-500 mx-auto" />
             <p className="text-white text-sm font-bold">¿Eliminar esta foto?</p>
-            <p className="text-zinc-400 text-xs">Esta acción no se puede deshacer.</p>
+            <p className="text-zinc-400 text-xs">Se eliminará de todos tus dispositivos. No se puede deshacer.</p>
             <div className="flex gap-3">
               <button
                 onClick={() => setConfirmDelete(null)}

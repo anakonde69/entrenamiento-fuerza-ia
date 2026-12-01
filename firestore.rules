@@ -40,6 +40,12 @@ service cloud.firestore {
       allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
     }
 
+    // Fotos de progreso corporal (Solo yo)
+    match /bodyPhotos/{photoId} {
+      allow read, delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+    }
+
     // Máquinas privadas de cada usuario (Solo yo)
     match /users/{userId}/machines/{machineId} {
       allow read, write: if isSignedIn() && request.auth.uid == userId;
