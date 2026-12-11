@@ -1,6 +1,12 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { FreeWorkoutLog, MachineExercise } from "../types";
+import { RATING_QUESTIONS, ratingColor, hasAnyRating } from "./sessionRating";
+
+function hexToRgb(hex: string): [number, number, number] {
+  const h = hex.replace("#", "");
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+}
 
 // Colores del tema (rojo/negro)
 const RED: [number, number, number] = [220, 38, 38];
@@ -165,6 +171,33 @@ export async function generateDayWorkoutPdf(
       y + 5.5
     );
     y += 12;
+
+    // ---- Valoración de la sesión (1-10, verde → rojo) ----
+    if (hasAnyRating(log.rating)) {
+      ensureSpace(22);
+      pdf.setTextColor(DARK[0], DARK[1], DARK[2]);
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(10);
+      pdf.text("Valoración de la sesión", marginX, y);
+      y += 3;
+      const boxW = (pageWidth - marginX * 2 - 6) / 3;
+      RATING_QUESTIONS.forEach((q, i) => {
+        const v = log.rating![q.key];
+        const bx = marginX + i * (boxW + 3);
+        if (typeof v !== "number") return;
+        const [r, g, b] = hexToRgb(ratingColor(q, v));
+        pdf.setFillColor(r, g, b);
+        pdf.roundedRect(bx, y, boxW, 13, 2, 2, "F");
+        pdf.setTextColor(255, 255, 255);
+        pdf.setFont("helvetica", "normal");
+        pdf.setFontSize(7.5);
+        pdf.text(q.short.toUpperCase(), bx + boxW / 2, y + 4.5, { align: "center" });
+        pdf.setFont("helvetica", "bold");
+        pdf.setFontSize(11);
+        pdf.text(`${v}/10`, bx + boxW / 2, y + 10.5, { align: "center" });
+      });
+      y += 18;
+    }
 
     const exercises = log.exercises || [];
     for (let e = 0; e < exercises.length; e++) {

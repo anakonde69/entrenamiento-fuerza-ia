@@ -133,6 +133,12 @@ export interface ActiveFreeExercise {
   notes?: string;
 }
 
+export interface SessionRating {
+  startFatigue?: number; // 1-10 (10 = agotado)
+  satisfaction?: number; // 1-10 (10 = muy satisfecho)
+  endFatigue?: number;   // 1-10 (10 = agotado)
+}
+
 export interface FreeWorkoutLog {
   id: string;
   date: string; // YYYY-MM-DD
@@ -152,6 +158,7 @@ export interface FreeWorkoutLog {
     notes?: string;
   }[];
   notes?: string;
+  rating?: SessionRating;
 }
 
 export interface SavedWorkoutPlan {

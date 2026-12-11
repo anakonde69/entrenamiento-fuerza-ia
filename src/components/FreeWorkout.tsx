@@ -12,8 +12,11 @@ import {
   FreeExerciseSet, 
   CardioBlock,
   FreeWorkoutLog, 
-  ExerciseLastPerformance 
+  ExerciseLastPerformance,
+  SessionRating
 } from "../types";
+import SessionRatingModal from "./SessionRatingModal";
+import SessionRatingBadges from "./SessionRatingBadges";
 import { INITIAL_MACHINES } from "../utils/machines";
 import { 
   calculateSessionMuscleFocus, 
@@ -462,7 +465,8 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
           endTime: data.endTime || (data.createdAt ? new Date(data.createdAt).toISOString() : new Date().toISOString()),
           durationSeconds: typeof data.durationSeconds === "number" && data.durationSeconds > 0 ? data.durationSeconds : (data.duration ? Number(data.duration) : 60),
           exercises: parsedExercises,
-          notes: data.notes || ""
+          notes: data.notes || "",
+          ...(data.rating && typeof data.rating === "object" ? { rating: data.rating as SessionRating } : {})
         };
         fetchedLogs.push(freeLog);
 
@@ -702,6 +706,8 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
 
   // Completed Session Celebration Modal
   const [completedSummary, setCompletedSummary] = useState<FreeWorkoutLog | null>(null);
+  // Valoración de sesión (emojis 1-10)
+  const [ratingTarget, setRatingTarget] = useState<FreeWorkoutLog | null>(null);
   const [generatingPdf, setGeneratingPdf] = useState<boolean>(false);
 
   const handleGenerateDayPdf = async (dateLabel: string, logs: FreeWorkoutLog[]) => {
@@ -1529,6 +1535,27 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
   };
 
   // Finish active session & save (prompts confirmation)
+  const handleSaveSessionRating = async (rating: SessionRating) => {
+    const target = ratingTarget;
+    setRatingTarget(null);
+    if (!target) return;
+    const clean: SessionRating = {};
+    (["startFatigue", "satisfaction", "endFatigue"] as const).forEach(k => {
+      if (typeof rating[k] === "number") clean[k] = rating[k];
+    });
+    setWorkoutLogs(prev => {
+      const updated = prev.map(l => (l.id === target.id ? { ...l, rating: clean } : l));
+      safeSetItem("cached_free_workout_logs", JSON.stringify(updated));
+      return updated;
+    });
+    setCompletedSummary(prev => (prev && prev.id === target.id ? { ...prev, rating: clean } : prev));
+    try {
+      await setDoc(doc(db, "workoutLogs", target.id), { rating: clean, userId: user.uid }, { merge: true });
+    } catch (e) {
+      handleFirestoreError(e, OperationType.UPDATE, `workoutLogs/${target.id}`);
+    }
+  };
+
   const handleFinishSession = () => {
     if (activeExercises.length === 0) {
       alert("Añade al menos un ejercicio antes de finalizar la sesión.");
@@ -1603,7 +1630,11 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
           completed: Boolean(c.completed)
         }))
       })),
-      notes: sessionNotes.trim()
+      notes: sessionNotes.trim(),
+      ...(() => {
+        const prevRating = workoutLogs.find(l => l.id === logId)?.rating;
+        return prevRating ? { rating: prevRating } : {};
+      })()
     };
 
     // 1. Optimistically update local workoutLogs state so the calendar shows it immediately
@@ -1622,8 +1653,9 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
       onLogSaved(finishedLog);
     }
 
-    // 4. Show celebration modal
+    // 4. Show celebration modal + cuestionario de valoración encima
     setCompletedSummary(finishedLog);
+    setRatingTarget(finishedLog);
 
     // 5. Reset active session state
     setIsSessionActive(false);
@@ -3396,6 +3428,9 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
                                   </div>
                                 </div>
 
+                                {/* Valoración de la sesión */}
+                                <SessionRatingBadges rating={log.rating} onEdit={() => setRatingTarget(log)} />
+
                                 {/* Exercises list */}
                                 <div className="space-y-3">
                                   {log.exercises.map((ex, exIdx) => {
@@ -4734,6 +4769,14 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
       )}
 
       {/* MODAL 3: CELEBRACIÓN DE ENTRENAMIENTO COMPLETADO */}
+      {ratingTarget && (
+        <SessionRatingModal
+          initial={ratingTarget.rating}
+          onSave={handleSaveSessionRating}
+          onSkip={() => setRatingTarget(null)}
+        />
+      )}
+
       {completedSummary && (() => {
         const sessionFocus = calculateSessionMuscleFocus(completedSummary.exercises);
         const totalCompletedSets = completedSummary.exercises.reduce((acc, ex) => {
