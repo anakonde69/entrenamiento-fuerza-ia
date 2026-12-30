@@ -163,6 +163,7 @@ export interface FreeWorkoutLog {
 
 export interface SavedWorkoutPlan {
   id: string;
+  notes?: string;
   name: string;
   exercises: {
     machineId: string;
