@@ -18,7 +18,7 @@ import {
   SessionRating
 } from "../types";
 import SessionRatingModal from "./SessionRatingModal";
-import { ratingColor, RATING_QUESTIONS } from "../utils/sessionRating";
+import { ratingColor, RATING_COLORS, RATING_QUESTIONS } from "../utils/sessionRating";
 import SessionRatingBadges from "./SessionRatingBadges";
 import { INITIAL_MACHINES } from "../utils/machines";
 import { 
@@ -3318,16 +3318,31 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
                 })}
               </div>
 
+              <section aria-label="Satisfacción del día" className="min-w-0 space-y-2 border-t border-zinc-800 pt-3 text-xs text-zinc-300">
+                <h4 className="font-semibold text-zinc-100">Satisfacción del día</h4>
+                <div className="grid grid-cols-10 gap-0.5 sm:gap-1" aria-hidden="true">
+                  {RATING_COLORS.map((color, index) => (
+                    <div key={color} className="min-w-0 text-center font-mono leading-4">
+                      <div className="mb-1 h-3 rounded-sm" style={{ backgroundColor: color }} />
+                      {10 - index}
+                    </div>
+                  ))}
+                </div>
+                <div className="grid grid-cols-2 gap-2 font-medium">
+                  <span className="text-green-400">Muy satisfecho (10)</span>
+                  <span className="text-right text-red-400">Nada satisfecho (1)</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-sm border border-red-500/50 bg-zinc-900" />
+                  <span>Entrenamiento sin valorar</span>
+                </div>
+                <p className="text-zinc-400">Si hay varias sesiones valoradas, el color indica la media redondeada.</p>
+              </section>
+
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-[11px] text-zinc-400 border-t border-zinc-900">
-                <div className="flex items-center gap-4">
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-3 h-3 rounded-md bg-red-600/30 border border-red-500/50" />
-                    <span>Día con entreno</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <Flame className="w-3.5 h-3.5 text-red-500 fill-red-500" />
-                    <span>Duración total</span>
-                  </div>
+                <div className="flex items-center gap-1.5">
+                  <Flame className="w-3.5 h-3.5 text-red-500 fill-red-500" />
+                  <span>Duración total</span>
                 </div>
                 <span className="text-[10px] text-zinc-500 italic">Haz clic en cualquier día para ver qué se hizo</span>
               </div>
