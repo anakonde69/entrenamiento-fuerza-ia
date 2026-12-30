@@ -1,3 +1,4 @@
+import { bodyMetricAxis } from "../utils/bodyMetricAxis";
 import { useState, FormEvent, useMemo } from "react";
 import BodyPhotoCapture from "./BodyPhotoCapture";
 import { Scale, Plus, Calendar, Trash2, TrendingDown, BarChart2, Pencil, X, Maximize2 } from "lucide-react";
@@ -136,11 +137,11 @@ export default function BodyMetricsTracker({ metrics, onAddMetric, onDeleteMetri
         .filter((metric) => metric.chest || metric.waist || metric.hip || metric.arms || metric.legs)
         .map((metric) => ({
           date: metric.date,
-          pecho: metric.chest ?? null,
-          cintura: metric.waist ?? null,
-          cadera: metric.hip ?? null,
-          brazos: metric.arms ?? null,
-          piernas: metric.legs ?? null,
+          pecho: metric.chest || null,
+          cintura: metric.waist || null,
+          cadera: metric.hip || null,
+          brazos: metric.arms || null,
+          piernas: metric.legs || null,
         })),
     [sortedMetrics]
   );
@@ -367,7 +368,7 @@ export default function BodyMetricsTracker({ metrics, onAddMetric, onDeleteMetri
                       <LineChart data={weightChartData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
                         <XAxis dataKey="date" tickLine={false} minTickGap={24} tickFormatter={formatDateLabel} style={{ fontSize: "9px", fill: "#71717a" }} />
-                        <YAxis tickLine={false} unit="kg" style={{ fontSize: "9px", fill: "#71717a" }} />
+                        <YAxis tickLine={false} {...bodyMetricAxis} unit="kg" style={{ fontSize: "9px", fill: "#71717a" }} />
                         <Tooltip labelFormatter={(label) => `Fecha: ${label}`} formatter={(value) => [`${value} kg`, "Peso"]}
                           contentStyle={{ borderRadius: "12px", border: "1px solid #27272a", backgroundColor: "#09090b", color: "#fff", fontSize: "11px" }} />
                         <Line type="monotone" dataKey="peso" name="Peso" stroke="#dc2626" strokeWidth={2.5} dot={{ r: 3, fill: "#dc2626" }} activeDot={{ r: 5 }} />
@@ -401,7 +402,7 @@ export default function BodyMetricsTracker({ metrics, onAddMetric, onDeleteMetri
                         <LineChart data={measurementsChartData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
                           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
                           <XAxis dataKey="date" tickLine={false} minTickGap={24} tickFormatter={formatDateLabel} style={{ fontSize: "9px", fill: "#71717a" }} />
-                          <YAxis tickLine={false} unit="cm" style={{ fontSize: "9px", fill: "#71717a" }} />
+                          <YAxis tickLine={false} {...bodyMetricAxis} unit="cm" style={{ fontSize: "9px", fill: "#71717a" }} />
                           <Tooltip labelFormatter={(label) => `Fecha: ${label}`}
                             formatter={(value, name) => value === null || value === undefined ? ["Sin dato", name] : [`${value} cm`, name]}
                             contentStyle={{ borderRadius: "12px", border: "1px solid #27272a", backgroundColor: "#09090b", color: "#fff", fontSize: "11px" }} />
@@ -487,7 +488,7 @@ export default function BodyMetricsTracker({ metrics, onAddMetric, onDeleteMetri
                       <BarChart data={weightChartData} margin={{ top: 10, right: 10, left: -10, bottom: 20 }}>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
                         <XAxis dataKey="date" tickLine={false} tickFormatter={formatDateLabel} style={{ fontSize: "10px", fill: "#71717a" }} />
-                        <YAxis tickLine={false} unit="kg" style={{ fontSize: "10px", fill: "#71717a" }} />
+                        <YAxis tickLine={false} {...bodyMetricAxis} unit="kg" style={{ fontSize: "10px", fill: "#71717a" }} />
                         <Tooltip labelFormatter={(label) => `Fecha: ${label}`} formatter={(value) => [`${value} kg`, "Peso"]}
                           contentStyle={{ borderRadius: "12px", border: "1px solid #27272a", backgroundColor: "#09090b", color: "#fff" }} />
                         <Brush dataKey="date" height={22} stroke="#27272a" fill="#09090b" travellerWidth={8} tickFormatter={formatDateLabel} />
@@ -503,7 +504,7 @@ export default function BodyMetricsTracker({ metrics, onAddMetric, onDeleteMetri
                         </defs>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
                         <XAxis dataKey="date" tickLine={false} tickFormatter={formatDateLabel} style={{ fontSize: "10px", fill: "#71717a" }} />
-                        <YAxis tickLine={false} unit="kg" style={{ fontSize: "10px", fill: "#71717a" }} />
+                        <YAxis tickLine={false} {...bodyMetricAxis} unit="kg" style={{ fontSize: "10px", fill: "#71717a" }} />
                         <Tooltip labelFormatter={(label) => `Fecha: ${label}`} formatter={(value) => [`${value} kg`, "Peso"]}
                           contentStyle={{ borderRadius: "12px", border: "1px solid #27272a", backgroundColor: "#09090b", color: "#fff" }} />
                         <Brush dataKey="date" height={22} stroke="#27272a" fill="#09090b" travellerWidth={8} tickFormatter={formatDateLabel} />
@@ -513,7 +514,7 @@ export default function BodyMetricsTracker({ metrics, onAddMetric, onDeleteMetri
                       <LineChart data={weightChartData} margin={{ top: 10, right: 10, left: -10, bottom: 20 }}>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
                         <XAxis dataKey="date" tickLine={false} tickFormatter={formatDateLabel} style={{ fontSize: "10px", fill: "#71717a" }} />
-                        <YAxis tickLine={false} unit="kg" style={{ fontSize: "10px", fill: "#71717a" }} />
+                        <YAxis tickLine={false} {...bodyMetricAxis} unit="kg" style={{ fontSize: "10px", fill: "#71717a" }} />
                         <Tooltip labelFormatter={(label) => `Fecha: ${label}`} formatter={(value) => [`${value} kg`, "Peso"]}
                           contentStyle={{ borderRadius: "12px", border: "1px solid #27272a", backgroundColor: "#09090b", color: "#fff" }} />
                         <Brush dataKey="date" height={22} stroke="#27272a" fill="#09090b" travellerWidth={8} tickFormatter={formatDateLabel} />
@@ -525,7 +526,7 @@ export default function BodyMetricsTracker({ metrics, onAddMetric, onDeleteMetri
                       <BarChart data={measurementsChartData} margin={{ top: 10, right: 10, left: -10, bottom: 20 }}>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
                         <XAxis dataKey="date" tickLine={false} tickFormatter={formatDateLabel} style={{ fontSize: "10px", fill: "#71717a" }} />
-                        <YAxis tickLine={false} unit="cm" style={{ fontSize: "10px", fill: "#71717a" }} />
+                        <YAxis tickLine={false} {...bodyMetricAxis} unit="cm" style={{ fontSize: "10px", fill: "#71717a" }} />
                         <Tooltip labelFormatter={(label) => `Fecha: ${label}`}
                           formatter={(value, name) => value === null ? ["Sin dato", name] : [`${value} cm`, name]}
                           contentStyle={{ borderRadius: "12px", border: "1px solid #27272a", backgroundColor: "#09090b", color: "#fff" }} />
@@ -549,7 +550,7 @@ export default function BodyMetricsTracker({ metrics, onAddMetric, onDeleteMetri
                         </defs>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
                         <XAxis dataKey="date" tickLine={false} tickFormatter={formatDateLabel} style={{ fontSize: "10px", fill: "#71717a" }} />
-                        <YAxis tickLine={false} unit="cm" style={{ fontSize: "10px", fill: "#71717a" }} />
+                        <YAxis tickLine={false} {...bodyMetricAxis} unit="cm" style={{ fontSize: "10px", fill: "#71717a" }} />
                         <Tooltip labelFormatter={(label) => `Fecha: ${label}`}
                           formatter={(value, name) => value === null ? ["Sin dato", name] : [`${value} cm`, name]}
                           contentStyle={{ borderRadius: "12px", border: "1px solid #27272a", backgroundColor: "#09090b", color: "#fff" }} />
@@ -565,7 +566,7 @@ export default function BodyMetricsTracker({ metrics, onAddMetric, onDeleteMetri
                       <LineChart data={measurementsChartData} margin={{ top: 10, right: 10, left: -10, bottom: 20 }}>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
                         <XAxis dataKey="date" tickLine={false} tickFormatter={formatDateLabel} style={{ fontSize: "10px", fill: "#71717a" }} />
-                        <YAxis tickLine={false} unit="cm" style={{ fontSize: "10px", fill: "#71717a" }} />
+                        <YAxis tickLine={false} {...bodyMetricAxis} unit="cm" style={{ fontSize: "10px", fill: "#71717a" }} />
                         <Tooltip labelFormatter={(label) => `Fecha: ${label}`}
                           formatter={(value, name) => value === null ? ["Sin dato", name] : [`${value} cm`, name]}
                           contentStyle={{ borderRadius: "12px", border: "1px solid #27272a", backgroundColor: "#09090b", color: "#fff" }} />

@@ -1,3 +1,4 @@
+import { bodyMetricAxis } from "../utils/bodyMetricAxis";
 import { useState, useMemo } from "react";
 import { 
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, 
@@ -86,10 +87,10 @@ export default function ProgressStats({ workoutLogs, bodyMetrics }: ProgressStat
       .filter((m) => m.chest || m.waist || m.arms || m.legs)
       .map((m) => ({
         date: m.date,
-        cintura: m.waist || 0,
-        pecho: m.chest || 0,
-        brazo: m.arms || 0,
-        pierna: m.legs || 0,
+        cintura: m.waist || null,
+        pecho: m.chest || null,
+        brazo: m.arms || null,
+        pierna: m.legs || null,
       }))
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
   }, [bodyMetrics]);
@@ -229,7 +230,7 @@ export default function ProgressStats({ workoutLogs, bodyMetrics }: ProgressStat
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
                   <XAxis dataKey="date" tickLine={false} style={{ fontSize: '10px', fill: '#71717a' }} />
-                  <YAxis tickLine={false} domain={['dataMin - 2', 'dataMax + 2']} unit="kg" style={{ fontSize: '10px', fill: '#71717a' }} />
+                  <YAxis tickLine={false} {...bodyMetricAxis} unit="kg" style={{ fontSize: '10px', fill: '#71717a' }} />
                   <Tooltip contentStyle={{ borderRadius: '12px', border: '1px solid #27272a', backgroundColor: '#09090b', color: '#fff' }} />
                   <Area 
                     type="monotone" 
@@ -294,13 +295,13 @@ export default function ProgressStats({ workoutLogs, bodyMetrics }: ProgressStat
                 <LineChart data={measurementsChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#27272a" />
                   <XAxis dataKey="date" tickLine={false} style={{ fontSize: '10px', fill: '#71717a' }} />
-                  <YAxis tickLine={false} style={{ fontSize: '10px', fill: '#71717a' }} />
+                  <YAxis tickLine={false} {...bodyMetricAxis} style={{ fontSize: '10px', fill: '#71717a' }} />
                   <Tooltip contentStyle={{ borderRadius: '12px', border: '1px solid #27272a', backgroundColor: '#09090b', color: '#fff' }} />
                   <Legend verticalAlign="top" height={36} iconType="circle" />
-                  <Line type="monotone" dataKey="cintura" stroke="#ef4444" name="Cintura" strokeWidth={2} dot={{ r: 3 }} />
-                  <Line type="monotone" dataKey="pecho" stroke="#dc2626" name="Pecho" strokeWidth={2} dot={{ r: 3 }} />
-                  <Line type="monotone" dataKey="brazo" stroke="#f87171" name="Brazos" strokeWidth={2} dot={{ r: 3 }} />
-                  <Line type="monotone" dataKey="pierna" stroke="#b91c1c" name="Piernas" strokeWidth={2} dot={{ r: 3 }} />
+                  <Line connectNulls type="monotone" dataKey="cintura" stroke="#ef4444" name="Cintura" strokeWidth={2} dot={{ r: 3 }} />
+                  <Line connectNulls type="monotone" dataKey="pecho" stroke="#dc2626" name="Pecho" strokeWidth={2} dot={{ r: 3 }} />
+                  <Line connectNulls type="monotone" dataKey="brazo" stroke="#f87171" name="Brazos" strokeWidth={2} dot={{ r: 3 }} />
+                  <Line connectNulls type="monotone" dataKey="pierna" stroke="#b91c1c" name="Piernas" strokeWidth={2} dot={{ r: 3 }} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
