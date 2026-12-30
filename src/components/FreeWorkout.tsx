@@ -1,3 +1,5 @@
+import { useSavedPlans } from "../lib/useSavedPlans";
+import type { SavedWorkoutPlan } from "../types";
 import React, { useState, useEffect, useRef, FormEvent } from "react";
 import { 
   Plus, Play, Pause, Square, Clock, Calendar as CalendarIcon, 
@@ -237,16 +239,26 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
     return [];
   });
 
-  const [savedPlans, setSavedPlans] = useState<import("../types").SavedWorkoutPlan[]>(() => {
-    try {
-      const cached = safeGetItem("cached_saved_workout_plans");
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch {}
-    return [];
-  });
+  const { savedPlans, savePlan, syncError, cacheError } = useSavedPlans(user.uid);
+  const [newPlanNotes, setNewPlanNotes] = useState("");
+  const [reader, setReader] = useState<{ id: string; activate: boolean } | null>(null);
+  const readingPlan = reader && savedPlans.find(p => p.id === reader.id);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (!reader) return;
+    const dialog = dialogRef.current;
+    if (!dialog || !readingPlan?.notes?.trim()) {
+      setReader(null);
+      return;
+    }
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      document.body.style.overflow = overflow;
+    };
+  }, [reader, readingPlan?.notes]);
 
   const [newPlanName, setNewPlanName] = useState("");
   const [newPlanMachines, setNewPlanMachines] = useState<MachineExercise[]>([]);
@@ -1811,46 +1823,31 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
       return;
     }
     
-    setSavedPlans(prev => {
-      let updated;
-      if (editingPlanId) {
-        updated = prev.map(p => p.id === editingPlanId ? {
-          ...p,
-          name: newPlanName.trim(),
-          exercises: newPlanMachines.map(m => ({
-            machineId: m.id,
-            name: m.name,
-            imageUrl: m.imageUrl,
-            isCardio: m.isCardio,
-            category: m.category
-          }))
-        } : p);
-      } else {
-        const newPlan = {
-          id: "plan_" + Date.now(),
-          name: newPlanName.trim(),
-          exercises: newPlanMachines.map(m => ({
-            machineId: m.id,
-            name: m.name,
-            imageUrl: m.imageUrl,
-            isCardio: m.isCardio,
-            category: m.category
-          })),
-          createdAt: new Date().toISOString()
-        };
-        updated = [newPlan, ...prev];
-      }
-      safeSetItem("cached_saved_workout_plans", JSON.stringify(updated));
-      return updated;
+    const existing = savedPlans.find(plan => plan.id === editingPlanId);
+    const id = editingPlanId ?? "plan_" + Date.now();
+    savePlan(id, {
+      id,
+      name: newPlanName.trim(),
+      notes: newPlanNotes.trim(),
+      createdAt: existing?.createdAt ?? new Date().toISOString(),
+      exercises: newPlanMachines.map(m => ({
+        machineId: m.id, name: m.name, imageUrl: m.imageUrl,
+        isCardio: m.isCardio, category: m.category
+      }))
     });
+    closePlanForm();
+  };
 
+  const closePlanForm = () => {
     setNewPlanName("");
+    setNewPlanNotes("");
     setNewPlanMachines([]);
     setIsCreatingPlan(false);
     setEditingPlanId(null);
   };
 
-  const handleEditPlan = (plan: any) => {
+  const handleEditPlan = (plan: SavedWorkoutPlan) => {
+    setNewPlanNotes(plan.notes ?? "");
     setNewPlanName(plan.name);
     // Hydrate exercises from catalog to edit
     const hydratedMachines = plan.exercises.map((ex: any) => {
@@ -1874,11 +1871,8 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
     setConfirmDialog({
       message: "¿Eliminar este plan de entrenamiento?",
       action: () => {
-        setSavedPlans(prev => {
-          const updated = prev.filter(p => p.id !== planId);
-          safeSetItem("cached_saved_workout_plans", JSON.stringify(updated));
-          return updated;
-        });
+        savePlan(planId, null);
+        if (editingPlanId === planId) closePlanForm();
       }
     });
   };
@@ -1945,7 +1939,7 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
           machineId: pex.machineId,
           name: pex.name,
           description: fullMachine?.description || "",
-          imageUrl: pex.imageUrl,
+          imageUrl: pex.imageUrl || fullMachine?.imageUrl || "",
           imageUrls: fullMachine?.imageUrls,
           links: fullMachine?.links,
           category: pex.category || fullMachine?.category,
@@ -3834,7 +3828,7 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
                 </h1>
               </div>
               <button
-                onClick={() => setIsCreatingPlan(!isCreatingPlan)}
+                onClick={() => isCreatingPlan ? closePlanForm() : setIsCreatingPlan(true)}
                 className="bg-red-600 hover:bg-red-500 text-white font-bold py-2.5 px-5 rounded-xl text-xs transition-all flex items-center justify-center gap-2 font-mono uppercase shadow-lg shadow-red-600/20"
               >
                 {isCreatingPlan ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
@@ -3842,6 +3836,8 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
               </button>
             </div>
             
+            {cacheError && <p role="alert">No se pudieron guardar los planes en este dispositivo.</p>}
+            {syncError && <p role="alert">Error al sincronizar los planes. Vuelve a abrir la pestaña Plan para reintentarlo.</p>}
             {/* Create Plan Builder */}
             {isCreatingPlan && (
               <div className="mt-6 p-4 sm:p-5 bg-black/40 border border-zinc-800 rounded-2xl relative z-10 space-y-4 animate-in slide-in-from-top-4 duration-300">
@@ -3858,6 +3854,17 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
                   />
                 </div>
                 
+                <div className="space-y-2">
+                  <label htmlFor="plan-notes" className="block text-[10px] font-mono font-bold text-zinc-400 uppercase tracking-widest">
+                    Observaciones del plan
+                  </label>
+                  <textarea id="plan-notes" rows={4} value={newPlanNotes}
+                    onChange={e => setNewPlanNotes(e.target.value)}
+                    placeholder="Indicaciones, sensaciones o recordatorios (opcional)"
+                    className="w-full resize-y bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-3 text-base text-white placeholder-zinc-500 focus:outline-none focus:border-red-500"
+                  />
+                </div>
+
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <label className="text-[10px] font-mono font-bold text-zinc-500 uppercase tracking-widest">
@@ -3983,8 +3990,19 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
                       )}
                     </div>
                     
+                    {plan.notes?.trim() && (
+                      <button onClick={() => setReader({ id: plan.id, activate: false })}
+                        className="mb-3 rounded-xl border border-zinc-800 bg-zinc-900/60 p-3 text-left hover:border-red-500">
+                        <span className="flex items-center gap-2 text-xs font-bold text-red-400">
+                          <Maximize2 size={14} /> Leer observaciones
+                        </span>
+                        <span className="mt-1 line-clamp-2 text-sm text-zinc-200 [overflow-wrap:anywhere]">{plan.notes}</span>
+                      </button>
+                    )}
                     <button
-                      onClick={() => handleActivatePlan(plan.id)}
+                      onClick={() => plan.notes?.trim()
+                        ? setReader({ id: plan.id, activate: true })
+                        : handleActivatePlan(plan.id)}
                       className="w-full bg-zinc-900 hover:bg-red-600 hover:border-red-500 border border-zinc-800 text-white font-bold py-2.5 rounded-xl text-xs transition-all uppercase tracking-wider font-mono flex items-center justify-center gap-2 group"
                     >
                       <Play className="w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
@@ -3996,6 +4014,34 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
             )}
           </div>
         </div>
+      )}
+
+      {reader && readingPlan && (
+        <dialog ref={dialogRef} aria-labelledby="plan-reader-title" onCancel={() => setReader(null)}
+          className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden bg-black text-white backdrop:bg-black open:flex open:flex-col">
+          <h2 id="plan-reader-title" className="shrink-0 truncate px-5 py-4 text-center text-lg font-bold text-red-400">
+            Observaciones · {readingPlan.name}
+          </h2>
+          <div tabIndex={0} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 sm:px-10">
+            <div className="flex min-h-full flex-col justify-center py-4">
+              <p className="mx-auto max-w-[34ch] whitespace-pre-wrap text-center text-[clamp(1.75rem,6vw,5rem)] font-bold leading-tight [overflow-wrap:anywhere]">
+                {readingPlan.notes}
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-col justify-center gap-2 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-row">
+            {reader.activate && (
+              <button className="rounded-xl bg-red-600 px-6 py-3 text-lg font-bold hover:bg-red-500"
+                onClick={() => { setReader(null); handleActivatePlan(readingPlan.id); }}>
+                Activar y continuar
+              </button>
+            )}
+            <button className="rounded-xl border border-zinc-600 bg-zinc-900 px-6 py-3 font-bold hover:bg-zinc-800"
+              onClick={() => setReader(null)}>
+              {reader.activate ? "Cerrar sin activar" : "Cerrar"}
+            </button>
+          </div>
+        </dialog>
       )}
 
       {/* MODAL 1: AÑADIR NUEVA MÁQUINA / EJERCICIO AL CATÁLOGO */}
