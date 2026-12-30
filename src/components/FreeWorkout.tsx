@@ -18,6 +18,7 @@ import {
   SessionRating
 } from "../types";
 import SessionRatingModal from "./SessionRatingModal";
+import { ratingColor, RATING_QUESTIONS } from "../utils/sessionRating";
 import SessionRatingBadges from "./SessionRatingBadges";
 import { INITIAL_MACHINES } from "../utils/machines";
 import { 
@@ -42,6 +43,24 @@ const normalizeRepsForStore = (reps: any): number | string => {
   return clean;
 };
 import { safeSetItem, safeGetItem, safeRemoveItem } from "../lib/storage";
+
+const satisfactionQuestion = RATING_QUESTIONS.find(q => q.key === "satisfaction")!;
+
+// Media redondeada solo de sesiones con satisfacción válida, independiente del orden de llegada.
+function calendarSatisfaction(logs: FreeWorkoutLog[]) {
+  let sum = 0;
+  let count = 0;
+  for (const log of logs) {
+    const value = log.rating?.satisfaction;
+    if (typeof value === "number" && value >= 1 && value <= 10) {
+      sum += value;
+      count++;
+    }
+  }
+  if (!count) return null;
+  const score = Math.round(sum / count);
+  return { score, color: ratingColor(satisfactionQuestion, score) };
+}
 
 interface FreeWorkoutProps {
   user: User;
@@ -3247,14 +3266,24 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
 
                   const isSelected = selectedCalendarDate === dateString;
                   const isToday = dateString === getTodayFormattedString();
+                  const satisfaction = isToday ? null : calendarSatisfaction(dayLogs);
 
                   return (
                     <button
                       key={`day_${dayNum}`}
                       onClick={() => setSelectedCalendarDate(dateString)}
+                      aria-pressed={isSelected}
+                      title={satisfaction ? `Satisfacción: ${satisfaction.score}/10` : undefined}
+                      style={satisfaction ? {
+                        // 60 % del color sobre negro para mantener el contraste del texto blanco.
+                        backgroundColor: `color-mix(in srgb, ${satisfaction.color} 60%, black)`,
+                        borderColor: satisfaction.color,
+                      } : undefined}
                       className={`h-14 p-1.5 rounded-xl border transition-all flex flex-col justify-between items-start text-left cursor-pointer relative ${
-                        isSelected 
-                          ? "bg-red-600/20 border-red-500 ring-2 ring-red-500/50 shadow-md shadow-red-500/20" 
+                        satisfaction
+                          ? isSelected ? "ring-2 ring-white ring-offset-1 ring-offset-black" : "hover:ring-1 hover:ring-white/60"
+                          : isSelected
+                          ? "bg-red-600/20 border-red-500 ring-2 ring-red-500/50 shadow-md shadow-red-500/20"
                           : hasLogs 
                           ? "bg-zinc-900 border-red-500/50 hover:border-red-400" 
                           : "bg-black border-zinc-900 hover:bg-zinc-900/60 text-zinc-500"
@@ -3262,7 +3291,7 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
                     >
                       <div className="w-full flex items-center justify-between">
                         <span className={`text-xs font-mono font-bold ${
-                          isSelected ? "text-red-400 font-black" : hasLogs ? "text-white" : "text-zinc-500"
+                          satisfaction ? "text-white font-black" : isSelected ? "text-red-400 font-black" : hasLogs ? "text-white" : "text-zinc-500"
                         }`}>
                           {dayNum}
                         </span>
@@ -3275,8 +3304,8 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
 
                       {hasLogs ? (
                         <div className="w-full flex items-center justify-between">
-                          <span className="flex items-center gap-0.5 text-[9px] font-mono font-bold text-red-400">
-                            <Flame className="w-3 h-3 fill-red-500 text-red-500" />
+                          <span className={`flex items-center gap-0.5 text-[9px] font-mono font-bold ${satisfaction ? "text-white" : "text-red-400"}`}>
+                            <Flame className={`w-3 h-3 ${satisfaction ? "fill-current" : "fill-red-500 text-red-500"}`} />
                             {Math.round(totalDurationSecs / 60)}m
                           </span>
                           <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
@@ -3370,6 +3399,7 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
                         {/* List of workout logs for this selected day */}
                         <div className="space-y-4 max-h-[520px] overflow-y-auto pr-1">
                           {selectedDayLogs.map((log, logIdx) => {
+                            const sessionSatisfaction = calendarSatisfaction([log]);
                             const sessionFocus = calculateSessionMuscleFocus(log.exercises);
 
                             return (
@@ -3378,6 +3408,15 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
                                   <div className="space-y-1">
                                     <div className="flex items-center gap-2 flex-wrap">
                                       <span className="w-2.5 h-2.5 rounded-full bg-red-500 shadow-sm shadow-red-500/50 shrink-0" />
+                                      {sessionSatisfaction && (
+                                        <span
+                                          className="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-white"
+                                          title={`Satisfacción: ${sessionSatisfaction.score}/10`}
+                                        >
+                                          <span className="h-3 w-3 rounded-sm ring-1 ring-white/30" style={{ backgroundColor: sessionSatisfaction.color }} />
+                                          <span className="sr-only">Satisfacción: </span>{sessionSatisfaction.score}/10
+                                        </span>
+                                      )}
                                       <span className="text-xs font-black text-white uppercase tracking-wider">Sesión #{logIdx + 1}</span>
                                       <span className="text-[10px] font-mono font-bold text-red-400 bg-red-950/60 px-2 py-0.5 rounded border border-red-500/30">
                                         ⏱ {formatTime(log.durationSeconds)}
