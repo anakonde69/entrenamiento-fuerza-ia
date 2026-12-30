@@ -4856,6 +4856,14 @@ export default function FreeWorkout({ user, onLogSaved, activeTopTab = "freework
                 </div>
               </div>
 
+              {/* Valoración de la sesión */}
+              <div className="shrink-0">
+                <SessionRatingBadges
+                  rating={completedSummary.rating}
+                  onEdit={() => setRatingTarget(completedSummary)}
+                />
+              </div>
+
               {/* List of Completed Machines with Muscle Badges */}
               <div className="flex-1 overflow-y-auto pr-1 text-left space-y-2 min-h-0 max-h-56">
                 <div className="flex items-center justify-between text-[11px] font-bold text-zinc-400 uppercase tracking-wider px-1">
